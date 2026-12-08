@@ -17,7 +17,9 @@ const { chromium } = require('playwright'); const path = require('path'); const 
     await p.route('**/api/events**', (r) => r.abort());
     await p.goto('http://127.0.0.1:10877/?w=1280&h=720');
     await p.waitForTimeout(+process.env.WAIT || 7000);
-    const s = await p.evaluate(() => ({ faces: window.__arrow.faces, frames: window.__arrow.frames, f3: window.__arrow.f3 }));
+    const s = await p.evaluate(() => ({ faces: window.__arrow.faces, frames: window.__arrow.frames, f3: window.__arrow.f3, tongueRaw: window.__arrow.tongueRaw, tongue: window.__arrow.blend?.tongueOut }));
+    const lm = await p.evaluate(() => ({ lms: window.__arrow.lms, blend: window.__arrow.blend }));
+    if (lm.lms) fs.writeFileSync(path.join(out, f.replace('.jpg', '.json')), JSON.stringify(lm)); // landmarks for the 2D studio
     await p.screenshot({ path: path.join(out, f.replace('.jpg', '.png')) });
     console.log(f, JSON.stringify(s), errs.length ? errs : '');
     await b.close(); fs.unlinkSync(y4m);

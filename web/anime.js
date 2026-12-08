@@ -1,4 +1,4 @@
-// Airbender Arrow — anime head — v1.6.1 — 2026-12-07
+// Airbender Arrow — 2D face (ours) — v2.0.0 — 2026-12-07
 // Draws an original anime-style head over the person's head, driven by the face landmarks:
 // head turn / tilt / nod, blinks, where the eyes look, eyebrows, mouth open / smile.
 // Everything is drawn in "head units": 1 unit = the face width (cheek to cheek), origin between
@@ -88,200 +88,227 @@ export class Anime {
     return { skin, eye };
   }
 
-  draw(ctx, lms, W, H, S, skinRgb) {
+  // The airbender boy, drawn flat like the cartoon. Head units: 1 = face width; origin between the eyes; y down.
+  draw(ctx, lms, W, H, S, skinRgb, blend) {
     const s = this.measure(lms, W, H);
     this.sample(ctx, lms, W, H);
-    const u = s.w * S.animeSize;
-    const lw = Math.max(1.5, u * 0.012 * S.animeLine);
-    const ink = '#2a1e22';
-    // picked colour or camera sample: keeps its lightness, gets a warm anime skin hue (room light can be lavender)
-    const base = animeSkin(skinRgb || this.skinSample || [235, 200, 180]);
-    const skin = toCss(base, 1.04);
-    const skinShade = toCss(base, 0.86);
-    const eyeCol = S.eyeAuto && this.eyeSample ? vivid(this.eyeSample) : S.eyeColor;
-    const hair = S.hairColor;
+    const tongue = blend?.tongueOut || 0;
+    const u = s.w * S.animeSize * 0.92;
+    const lw = Math.max(1.5, u * 0.016 * S.animeLine) / u; // ink line, in head units
+    const ink = '#17110f';
+    const base = animeSkin(skinRgb || this.skinSample || [235, 200, 180]).map((v, i) => v * 0.35 + [228, 179, 127][i] * 0.65); // cartoon tan
+    const skin = toCss(base, 1.0), shade = toCss(base, 0.86), deep = toCss(base, 0.74);
+    const eyeCol = S.eyeAuto && this.eyeSample ? darken(vivid(this.eyeSample), 0.35) : '#4a3328';
     const yaw = s.yaw, ay = Math.abs(yaw);
-    const fx = (x, depth = 1) => x * (1 - 0.22 * ay) + yaw * 0.16 * depth; // features slide with the turn
-    const fy = (y) => y + s.pitch * 0.07;
-
+    const fx = (x, depth = 1) => x * (1 - 0.25 * ay * depth) + yaw * 0.2 * depth; // features slide with the turn
+    const fy = (y, depth = 1) => y + s.pitch * 0.08 * depth;
     ctx.save();
-    ctx.translate(s.x, s.y);
-    ctx.rotate(s.roll);
-    ctx.scale(u, u);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
 
-    // --- back hair (behind the head) ---
-    if (S.animeHair !== 'bald') {
-      ctx.fillStyle = hair; ctx.strokeStyle = ink; ctx.lineWidth = lw / u;
-      ctx.beginPath();
-      if (S.animeHair === 'spiky') {
-        const pts = [[-0.66, 0.2], [-0.78, -0.2], [-0.72, -0.55], [-0.55, -0.85], [-0.25, -1.05], [0.05, -1.08], [0.35, -1.0], [0.6, -0.8], [0.76, -0.5], [0.8, -0.15], [0.68, 0.2]];
-        ctx.moveTo(fx(pts[0][0], -0.3), pts[0][1]);
-        for (let i = 1; i < pts.length; i++) ctx.lineTo(fx(pts[i][0], -0.3), fy(pts[i][1]));
-      } else {
-        ctx.ellipse(fx(0, -0.3), fy(-0.28), 0.68, 0.72, 0, 0, Math.PI * 2);
-      }
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
+    // ---- body: collar and robe (upright, follows the head's position and only a little of its tilt) ----
+    ctx.save();
+    ctx.translate(s.x, s.y); ctx.rotate(s.roll * 0.25); ctx.scale(u, u); ctx.translate(-yaw * 0.12, 0);
+    this.body(ctx, lw, ink, shade);
+    ctx.restore();
 
-    // --- ears ---
-    ctx.fillStyle = skin; ctx.strokeStyle = ink; ctx.lineWidth = lw / u;
+    ctx.save();
+    ctx.translate(s.x, s.y); ctx.rotate(s.roll); ctx.scale(u, u);
+    ctx.lineWidth = lw * 1.6; ctx.strokeStyle = ink;
+
+    // ---- ears (behind the head); the far one hides as the head turns ----
     for (const side of [-1, 1]) {
-      const hidden = side * yaw > 0.55; // the far ear disappears behind the head
-      if (hidden) continue;
-      ctx.beginPath(); ctx.ellipse(fx(side * 0.53, -0.5), fy(0.12), 0.08, 0.14, side * 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    }
-
-    // --- head / face shape: round skull, soft cheeks, small pointed chin ---
-    ctx.beginPath();
-    ctx.moveTo(fx(-0.5, 0.2), fy(-0.05));
-    ctx.bezierCurveTo(fx(-0.56, 0.2), fy(-0.7), fx(-0.28, 0.2), fy(-0.86), fx(0, 0.2), fy(-0.86));
-    ctx.bezierCurveTo(fx(0.28, 0.2), fy(-0.86), fx(0.56, 0.2), fy(-0.7), fx(0.5, 0.2), fy(-0.05));
-    ctx.bezierCurveTo(fx(0.52, 0.5), fy(0.5), fx(0.24, 0.9), fy(0.86), fx(0, 0.9), fy(0.94));
-    ctx.bezierCurveTo(fx(-0.24, 0.9), fy(0.86), fx(-0.52, 0.5), fy(0.5), fx(-0.5, 0.2), fy(-0.05));
-    ctx.closePath();
-    const g = ctx.createLinearGradient(0, -0.8, 0, 0.95);
-    g.addColorStop(0, skin); g.addColorStop(1, skinShade);
-    ctx.fillStyle = g; ctx.fill(); ctx.stroke();
-
-    // --- blush ---
-    ctx.fillStyle = 'rgba(255, 110, 130, 0.28)';
-    for (const side of [-1, 1]) { ctx.beginPath(); ctx.ellipse(fx(side * 0.3, 1), fy(0.33), 0.09, 0.045, 0, 0, Math.PI * 2); ctx.fill(); }
-
-    // --- eyes ---
-    for (const side of [-1, 1]) {
-      const open = side < 0 ? s.openL : s.openR; // picture-left eye = person's right eye (unmirrored)
-      const far = side * yaw < 0 ? 1 - 0.35 * ay : 1; // the eye turning away gets narrower
-      this.eye(ctx, fx(side * 0.21, 1), fy(0.03), side, open, far, eyeCol, ink, lw / u, s);
-    }
-
-    // --- eyebrows ---
-    ctx.strokeStyle = hair === '#ffffff' ? ink : darken(hair); ctx.lineWidth = (lw * 1.6) / u;
-    for (const side of [-1, 1]) {
-      const y = fy(-0.2 - s.brow * 0.06);
-      ctx.beginPath(); ctx.moveTo(fx(side * 0.1, 1), y + 0.015); ctx.quadraticCurveTo(fx(side * 0.22, 1), y - 0.035, fx(side * 0.33, 1), y); ctx.stroke();
-    }
-
-    // --- nose: a small tick ---
-    ctx.strokeStyle = 'rgba(42,30,34,0.6)'; ctx.lineWidth = lw / u;
-    ctx.beginPath(); ctx.moveTo(fx(0.01, 1.3), fy(0.32)); ctx.lineTo(fx(-0.015, 1.3), fy(0.38)); ctx.stroke();
-
-    // --- mouth ---
-    this.mouth(ctx, fx(0, 1.2), fy(0.6), s, ink, lw / u);
-
-    // --- front hair (bangs) ---
-    if (S.animeHair === 'spiky') {
-      ctx.fillStyle = hair; ctx.strokeStyle = ink; ctx.lineWidth = lw / u;
+      if (side * yaw > 0.5) continue;
+      const ex = fx(side * 0.93, -0.5), ey = fy(0.16, 0.3), k = 1 - Math.max(0, -side * yaw) * 0.3;
+      ctx.save(); ctx.translate(ex, ey); ctx.scale(side * k, 1);
       ctx.beginPath();
-      const bang = [[-0.56, -0.05], [-0.5, -0.45], [-0.42, -0.2], [-0.3, -0.5], [-0.2, -0.22], [-0.08, -0.52], [0.04, -0.24], [0.15, -0.55], [0.24, -0.25], [0.36, -0.52], [0.44, -0.2], [0.52, -0.42], [0.56, -0.05],
-        [0.6, -0.6], [0.3, -0.92], [-0.1, -0.95], [-0.45, -0.8], [-0.62, -0.5]];
-      ctx.moveTo(fx(bang[0][0], 0.6), fy(bang[0][1]));
-      for (let i = 1; i < bang.length; i++) ctx.lineTo(fx(bang[i][0], 0.6), fy(bang[i][1]));
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      // shine streak
-      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = (lw * 2) / u;
-      ctx.beginPath(); ctx.arc(fx(0, 0.6), fy(-0.4), 0.42, Math.PI * 1.2, Math.PI * 1.5); ctx.stroke();
-    } else if (S.animeHair === 'short') {
-      ctx.fillStyle = hair; ctx.strokeStyle = ink; ctx.lineWidth = lw / u;
+      ctx.moveTo(-0.05, -0.2);
+      ctx.bezierCurveTo(0.12, -0.36, 0.3, -0.22, 0.27, 0.02);
+      ctx.bezierCurveTo(0.25, 0.22, 0.12, 0.34, -0.04, 0.26);
+      ctx.closePath(); ctx.fillStyle = skin; ctx.fill(); ctx.stroke();
+      // inner fold: a C curve
+      ctx.lineWidth = lw * 1.1;
+      ctx.beginPath(); ctx.moveTo(0.05, -0.14); ctx.bezierCurveTo(0.2, -0.18, 0.22, 0.02, 0.15, 0.1); ctx.bezierCurveTo(0.1, 0.16, 0.06, 0.12, 0.08, 0.04); ctx.stroke();
+      ctx.fillStyle = shade; ctx.beginPath(); ctx.ellipse(0.1, 0.0, 0.05, 0.09, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore(); ctx.lineWidth = lw * 1.6;
+    }
+
+    // ---- head: tall round skull, full cheeks, soft round chin (no point) ----
+    const cx = (x) => fx(x, 0.25), chin = 0.86;
+    const head = () => {
       ctx.beginPath();
-      ctx.moveTo(fx(-0.52, 0.6), fy(-0.1));
-      ctx.bezierCurveTo(fx(-0.6, 0.6), fy(-0.8), fx(0.6, 0.6), fy(-0.8), fx(0.52, 0.6), fy(-0.1));
-      ctx.quadraticCurveTo(fx(0.3, 0.6), fy(-0.45), fx(-0.05, 0.6), fy(-0.38));
-      ctx.quadraticCurveTo(fx(-0.35, 0.6), fy(-0.35), fx(-0.52, 0.6), fy(-0.1));
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-    } else if (S.arrow) {
-      // bald: blue arrow from the crown down to between the brows
-      this.arrow(ctx, fx, fy, S, ink, lw / u);
+      ctx.moveTo(cx(-0.9), fy(0.0, 0.2));
+      ctx.bezierCurveTo(cx(-0.98), fy(-0.8, 0.2), cx(-0.58), fy(-1.34, 0.2), cx(0), fy(-1.34, 0.2));
+      ctx.bezierCurveTo(cx(0.58), fy(-1.34, 0.2), cx(0.98), fy(-0.8, 0.2), cx(0.9), fy(0.0, 0.2));
+      ctx.bezierCurveTo(cx(0.88), fy(0.42), fx(0.52, 0.7), fy(chin), fx(0, 0.8), fy(chin));
+      ctx.bezierCurveTo(fx(-0.52, 0.7), fy(chin), cx(-0.88), fy(0.42), cx(-0.9), fy(0.0, 0.2));
+      ctx.closePath();
+    };
+    head(); ctx.fillStyle = shade; ctx.fill();
+    // flat cel light: the same shape nudged up-left, so a shadow crescent stays on the right side and under the jaw
+    ctx.save(); head(); ctx.clip();
+    ctx.save(); ctx.translate(-0.07, -0.05); head(); ctx.fillStyle = skin; ctx.fill(); ctx.restore();
+    // arrow: wide shaft from the back of the crown to a big arrowhead; tip between the brows
+    if (S.arrow) {
+      const hw = 0.2 * S.width, hh = 0.5 * S.head, tipY = -0.14 - 0.36 * S.lift, baseY = tipY - 0.28 * S.headLength;
+      const ax = (x, y) => fx(x * (1 + 0.15 * (y + 0.3)), 0.6 + 0.4 * Math.min(1, (y + 1.4)));
+      ctx.beginPath();
+      ctx.moveTo(ax(-hw, -1.5), fy(-1.5, 0.4));
+      ctx.lineTo(ax(-hw, baseY), fy(baseY, 0.6)); ctx.lineTo(ax(-hh, baseY), fy(baseY, 0.6));
+      ctx.quadraticCurveTo(ax(-hh * 0.5, (baseY + tipY) / 2 - 0.02), fy((baseY + tipY) / 2 - 0.03), ax(0, tipY), fy(tipY));
+      ctx.quadraticCurveTo(ax(hh * 0.5, (baseY + tipY) / 2 - 0.02), fy((baseY + tipY) / 2 - 0.03), ax(hh, baseY), fy(baseY, 0.6));
+      ctx.lineTo(ax(hw, baseY), fy(baseY, 0.6)); ctx.lineTo(ax(hw, -1.5), fy(-1.5, 0.4));
+      ctx.closePath();
+      ctx.fillStyle = steel(S.color); ctx.fill();
     }
     ctx.restore();
+    head(); ctx.lineWidth = lw * 2.2; ctx.stroke(); ctx.lineWidth = lw * 1.6;
+
+    // ---- brows: thick, tapered, a little arched ----
+    for (const side of [-1, 1]) {
+      const b = s.brow * 0.07, y0 = -0.3 - b;
+      ctx.beginPath();
+      ctx.moveTo(fx(side * 0.13), fy(y0 + 0.04));
+      ctx.quadraticCurveTo(fx(side * 0.36), fy(y0 - 0.1), fx(side * 0.6), fy(y0 - 0.01));
+      ctx.quadraticCurveTo(fx(side * 0.37), fy(y0 - 0.04), fx(side * 0.15), fy(y0 + 0.1));
+      ctx.closePath(); ctx.fillStyle = '#2a1d17'; ctx.fill();
+      ctx.lineWidth = lw; ctx.stroke(); ctx.lineWidth = lw * 1.6;
+    }
+
+    // ---- eyes ----
+    for (const side of [-1, 1]) {
+      const open = side < 0 ? s.openL : s.openR;
+      const far = side * yaw < 0 ? 1 - 0.4 * ay : 1;
+      this.eye(ctx, fx(side * 0.38), fy(0.0), side, open, far, eyeCol, ink, lw, s);
+    }
+
+    // ---- nose: little round tip with a nostril curve ----
+    {
+      const nx = fx(0.02, 1.35), ny = fy(0.36, 1.2);
+      ctx.fillStyle = shade; ctx.beginPath(); ctx.ellipse(nx + 0.04, ny + 0.03, 0.08, 0.04, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = ink; ctx.lineWidth = lw * 1.3;
+      ctx.beginPath(); ctx.moveTo(nx + 0.06, ny - 0.12); ctx.bezierCurveTo(nx + 0.13, ny - 0.04, nx + 0.12, ny + 0.05, nx + 0.03, ny + 0.05); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(nx - 0.08, ny + 0.01); ctx.quadraticCurveTo(nx - 0.06, ny + 0.05, nx - 0.02, ny + 0.04); ctx.stroke();
+    }
+
+    // ---- mouth ----
+    this.mouth(ctx, fx(0, 1.1), fy(0.6, 1.1), s, ink, lw, tongue);
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // gold collar with flared points over an orange robe; drawn in head units below the face
+  body(ctx, lw, ink, neckShade) {
+    const robe = '#c4561f', robeDark = '#9c3d1f', gold = '#e3b04f', goldDark = '#a8741c';
+    ctx.strokeStyle = ink; ctx.lineWidth = lw * 2;
+    // robe: shoulders and chest down past the bottom of the picture
+    ctx.beginPath();
+    ctx.moveTo(-2.3, 4); ctx.lineTo(-2.15, 1.75);
+    ctx.bezierCurveTo(-2.05, 1.3, -1.5, 1.15, -0.8, 1.1);
+    ctx.lineTo(0.8, 1.1);
+    ctx.bezierCurveTo(1.5, 1.15, 2.05, 1.3, 2.15, 1.75);
+    ctx.lineTo(2.3, 4); ctx.closePath();
+    ctx.fillStyle = robe; ctx.fill(); ctx.stroke();
+    ctx.lineWidth = lw * 1.2; ctx.strokeStyle = robeDark;
+    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sd * 1.3, 1.7); ctx.quadraticCurveTo(sd * 1.4, 2.3, sd * 1.25, 3); ctx.stroke(); }
+    ctx.strokeStyle = ink;
+    // inside of the collar (dark gold) behind the neck
+    ctx.beginPath(); ctx.ellipse(0, 1.05, 0.62, 0.2, 0, 0, Math.PI * 2); ctx.fillStyle = goldDark; ctx.fill();
+    // neck
+    ctx.beginPath(); ctx.moveTo(-0.33, 0.55); ctx.lineTo(-0.36, 1.2); ctx.lineTo(0.36, 1.2); ctx.lineTo(0.33, 0.55); ctx.closePath();
+    ctx.fillStyle = neckShade; ctx.fill(); ctx.lineWidth = lw * 1.6; ctx.stroke();
+    // collar: two wings that rise in points beside the neck and cross in a V at the front
+    ctx.lineWidth = lw * 2;
+    for (const sd of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(sd * 0.05, 1.62);             // bottom of the V
+      ctx.lineTo(sd * 0.42, 1.0);              // inner edge up the neck
+      ctx.lineTo(sd * 0.5, 0.66);              // flared point
+      ctx.quadraticCurveTo(sd * 0.75, 0.9, sd * 1.15, 1.08);
+      ctx.quadraticCurveTo(sd * 1.35, 1.25, sd * 1.25, 1.42);
+      ctx.quadraticCurveTo(sd * 0.7, 1.6, sd * 0.05, 1.62);
+      ctx.closePath(); ctx.fillStyle = gold; ctx.fill(); ctx.stroke();
+      // fold shadow
+      ctx.beginPath(); ctx.moveTo(sd * 0.48, 0.8); ctx.quadraticCurveTo(sd * 0.62, 1.1, sd * 0.4, 1.35);
+      ctx.strokeStyle = goldDark; ctx.lineWidth = lw * 1.2; ctx.stroke(); ctx.strokeStyle = ink; ctx.lineWidth = lw * 2;
+    }
   }
 
   eye(ctx, cx, cy, side, open, far, col, ink, lw, s) {
-    const ew = 0.12 * far, eh = 0.13;
-    ctx.save();
-    ctx.translate(cx, cy);
-    if (open < 0.2) { // closed: a soft curved line with lashes
-      ctx.strokeStyle = ink; ctx.lineWidth = lw * 2;
-      ctx.beginPath(); ctx.moveTo(-ew, 0); ctx.quadraticCurveTo(0, eh * 0.35, ew, 0); ctx.stroke();
+    const ew = 0.22 * far, eh = 0.17;
+    ctx.save(); ctx.translate(cx, cy);
+    ctx.strokeStyle = ink;
+    if (open < 0.22) { // closed: a lid line that curves down, with a lash flick
+      ctx.lineWidth = lw * 2.6;
+      ctx.beginPath(); ctx.moveTo(-ew, -0.01); ctx.quadraticCurveTo(0, eh * 0.55, ew, -0.01); ctx.stroke();
       ctx.restore(); return;
     }
-    const h = eh * (0.35 + 0.65 * open);
-    // eye shape: flatter top, rounder bottom; outer corner lifted
+    const h = eh * (0.3 + 0.7 * open);
     const shape = () => {
       ctx.beginPath();
-      ctx.moveTo(-ew, h * 0.1);
-      ctx.bezierCurveTo(-ew, -h * 1.05, ew, -h * 1.15, ew, -h * 0.05 * side);
-      ctx.bezierCurveTo(ew, h * 0.95, -ew, h * 0.95, -ew, h * 0.1);
+      ctx.moveTo(-ew, h * 0.15);
+      ctx.bezierCurveTo(-ew * 0.9, -h * 1.15, ew * 0.9, -h * 1.15, ew, h * 0.05);
+      ctx.bezierCurveTo(ew * 0.8, h * 0.95, -ew * 0.8, h * 0.95, -ew, h * 0.15);
       ctx.closePath();
     };
-    shape(); ctx.fillStyle = '#ffffff'; ctx.fill();
+    shape(); ctx.fillStyle = '#fbf8f0'; ctx.fill();
     ctx.save(); shape(); ctx.clip();
-    // iris follows the gaze
-    const ix = s.gx * ew * 0.45 * (side === 0 ? 1 : 1), iy = s.gy * h * 0.25 + h * 0.08;
-    const ir = 0.085;
-    const g = ctx.createLinearGradient(0, iy - ir, 0, iy + ir);
-    g.addColorStop(0, darken(col, 0.45)); g.addColorStop(0.55, col); g.addColorStop(1, lighten(col, 0.45));
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.ellipse(ix, iy, ir * 0.85 * far, ir, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#140c10';
-    ctx.beginPath(); ctx.ellipse(ix, iy + ir * 0.05, ir * 0.38 * far, ir * 0.5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.ellipse(ix - ir * 0.35, iy - ir * 0.4, ir * 0.3, ir * 0.36, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(ix + ir * 0.35, iy + ir * 0.45, ir * 0.12, 0, Math.PI * 2); ctx.fill();
-    // upper lid shadow
-    ctx.fillStyle = 'rgba(60,40,60,0.18)'; ctx.fillRect(-ew, -h * 1.2, ew * 2, h * 0.5);
+    const ix = clamp(s.gx, -1, 1) * ew * 0.4, iy = clamp(s.gy, -1, 1) * h * 0.2 + h * 0.05;
+    const ir = 0.13;
+    ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(ix, iy, ir * 0.92 * far, ir, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#120b09'; ctx.beginPath(); ctx.ellipse(ix, iy, ir * 0.55 * far, ir * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(ix + ir * 0.35, iy - ir * 0.4, ir * 0.3, ir * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(40,25,20,0.22)'; ctx.fillRect(-ew, -h * 1.3, ew * 2, h * 0.55); // lid shadow
     ctx.restore();
-    // thick upper lash line with a flick at the outer corner
-    ctx.strokeStyle = ink; ctx.lineWidth = lw * 3;
-    ctx.beginPath(); ctx.moveTo(-ew * 1.02, h * 0.05);
-    ctx.bezierCurveTo(-ew, -h * 1.05, ew, -h * 1.15, ew * 1.02, -h * 0.05 * side);
-    ctx.stroke();
-    ctx.lineWidth = lw * 2;
-    const ox = side > 0 ? ew : -ew;
-    ctx.beginPath(); ctx.moveTo(ox, -h * 0.1); ctx.lineTo(ox + side * 0.04, -h * 0.35); ctx.stroke();
-    ctx.lineWidth = lw * 0.9;
-    ctx.beginPath(); ctx.moveTo(-ew * 0.7, h * 0.82); ctx.quadraticCurveTo(0, h * 0.98, ew * 0.7, h * 0.82); ctx.stroke();
+    // thick upper lid, thin lower line
+    ctx.lineWidth = lw * 2.8;
+    ctx.beginPath(); ctx.moveTo(-ew * 1.05, h * 0.18); ctx.bezierCurveTo(-ew * 0.9, -h * 1.15, ew * 0.9, -h * 1.15, ew * 1.08, h * 0.02); ctx.stroke();
+    ctx.lineWidth = lw * 1.1;
+    ctx.beginPath(); ctx.moveTo(-ew * 0.6, h * 0.78); ctx.quadraticCurveTo(0, h * 0.95, ew * 0.6, h * 0.78); ctx.stroke();
     ctx.restore();
   }
 
-  mouth(ctx, cx, cy, s, ink, lw) {
-    const mw = 0.07 + s.wide * 0.08;
+  mouth(ctx, cx, cy, s, ink, lw, tongue = 0) {
+    const mw = 0.3 + s.wide * 0.06 + s.smile * 0.04, up = 0.04 + Math.max(0, s.smile) * 0.05;
     ctx.save(); ctx.translate(cx, cy);
-    ctx.strokeStyle = ink; ctx.lineWidth = lw * 1.4;
-    if (s.mouth < 0.12) { // closed: a small curve, up at the corners when smiling
-      ctx.beginPath(); ctx.moveTo(-mw, -s.smile * 0.02); ctx.quadraticCurveTo(0, 0.02 + s.smile * 0.03, mw, -s.smile * 0.02); ctx.stroke();
+    ctx.strokeStyle = ink; ctx.lineWidth = lw * 1.7;
+    const open = Math.max(s.mouth, tongue > 0.3 ? 0.25 : 0);
+    if (open < 0.12) { // closed: the wide gentle smile, with a short lower-lip line under it
+      ctx.beginPath(); ctx.moveTo(-mw, -up); ctx.quadraticCurveTo(0, 0.1, mw, -up); ctx.stroke();
+      ctx.lineWidth = lw * 1.1;
+      ctx.beginPath(); ctx.moveTo(-0.07, 0.15); ctx.quadraticCurveTo(0, 0.18, 0.07, 0.15); ctx.stroke();
     } else {
-      const h = 0.03 + s.mouth * 0.14;
+      const h = 0.06 + open * 0.24, w = mw * 0.85;
       ctx.beginPath();
-      ctx.moveTo(-mw, -s.smile * 0.02);
-      ctx.quadraticCurveTo(0, -0.012, mw, -s.smile * 0.02);
-      ctx.quadraticCurveTo(mw * 0.9, h, 0, h);
-      ctx.quadraticCurveTo(-mw * 0.9, h, -mw, -s.smile * 0.02);
+      ctx.moveTo(-w, -up * 0.6);
+      ctx.quadraticCurveTo(0, 0.03, w, -up * 0.6);
+      ctx.bezierCurveTo(w * 0.85, h, -w * 0.85, h, -w, -up * 0.6);
       ctx.closePath();
-      ctx.fillStyle = '#6e1f2e'; ctx.fill();
+      ctx.fillStyle = '#5a1a1c'; ctx.fill();
       ctx.save(); ctx.clip();
-      ctx.fillStyle = '#e8737f'; ctx.beginPath(); ctx.ellipse(0, h, mw * 0.65, h * 0.45, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(-mw, -0.02, mw * 2, 0.022);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(-w, -0.06, w * 2, 0.07); // top teeth
+      ctx.fillStyle = '#d9606a'; ctx.beginPath(); ctx.ellipse(0, h * 0.95, w * 0.6, h * 0.4, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
+      ctx.beginPath(); ctx.moveTo(-w, -up * 0.6); ctx.quadraticCurveTo(0, 0.03, w, -up * 0.6); ctx.bezierCurveTo(w * 0.85, h, -w * 0.85, h, -w, -up * 0.6);
       ctx.stroke();
+    }
+    if (tongue > 0.05) { // tongue out: hangs over the lower lip
+      const tl = 0.1 + tongue * 0.22, tw = 0.13;
+      const ty = open < 0.12 ? 0.05 : 0.06 + open * 0.15;
+      ctx.beginPath();
+      ctx.moveTo(-tw, ty - 0.02);
+      ctx.bezierCurveTo(-tw * 1.1, ty + tl, tw * 1.1, ty + tl, tw, ty - 0.02);
+      ctx.closePath();
+      ctx.fillStyle = '#e0707a'; ctx.fill(); ctx.lineWidth = lw * 1.5; ctx.stroke();
+      ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(0, ty + 0.01); ctx.lineTo(0, ty + tl * 0.5); ctx.stroke();
     }
     ctx.restore();
   }
+}
 
-  arrow(ctx, fx, fy, S, ink, lw) {
-    const hw = 0.06 * S.width, hh = 0.17 * S.head, tipY = -0.18 - S.lift * 0.15, baseY = tipY - 0.16 * S.headLength;
-    ctx.beginPath();
-    ctx.moveTo(fx(-hw, 0.4), fy(-0.86));
-    ctx.lineTo(fx(-hw, 0.4), fy(baseY)); ctx.lineTo(fx(-hh, 0.4), fy(baseY));
-    ctx.lineTo(fx(0, 0.4), fy(tipY));
-    ctx.lineTo(fx(hh, 0.4), fy(baseY)); ctx.lineTo(fx(hw, 0.4), fy(baseY));
-    ctx.lineTo(fx(hw, 0.4), fy(-0.86));
-    ctx.closePath();
-    ctx.globalAlpha = S.opacity;
-    ctx.fillStyle = S.color; ctx.fill();
-    ctx.globalAlpha = 1;
-    if (S.outline) { ctx.strokeStyle = ink; ctx.lineWidth = lw; ctx.stroke(); }
-  }
+// the cartoon arrow is a muted steel blue; a picked colour is pulled toward it so it never looks neon
+function steel(hex) {
+  const a = hexRgb(hex || '#58b7ff'), b = [111, 143, 176];
+  return rgbHex(a.map((v, i) => v * 0.15 + b[i] * 0.85));
 }
 
 function toCss(c, k = 1) { return `rgb(${Math.min(255, c[0] * k)}, ${Math.min(255, c[1] * k)}, ${Math.min(255, c[2] * k)})`; }

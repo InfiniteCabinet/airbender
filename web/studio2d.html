@@ -1,0 +1,58 @@
+<!doctype html><html><head><meta charset="utf-8"><title>2D face studio</title>
+<style>body{margin:0;background:#111}canvas{display:block}</style></head><body>
+<canvas id="sheet"></canvas>
+<script type="module">
+// 2D face studio v1.0 — 2026-12-07: a 2D face model drawn on Jeff's recorded poses (real landmarks), next to the
+// reference picture. URL: /studio2d.html?model=ours|fable|codex|grok&ref=/_test/ref.png
+// Pose pictures + landmarks come from test/pose-render.js (saved to web/_test/poses/).
+const q = new URLSearchParams(location.search);
+const model = q.get('model') || 'ours';
+const { Anime } = await import(model === 'ours' ? './anime.js' : `./models2d/${model}.js`);
+const S = (await (await fetch('/api/settings')).json()).settings;
+Object.assign(S, { animeHair: 'bald', arrow: true, anime: true, face3d: false, skinPick: false }, JSON.parse(q.get('s') || '{}'));
+const poses = ['01-straight', '02-turn-left', '03-turn-right', '04-far-left', '05-far-right', '06-look-up', '07-look-down', '08-tilt-left', '09-tilt-right'];
+const extra = [['talk + smile', '01-straight', { jawOpen: 0.45, mouthSmileLeft: 0.5, mouthSmileRight: 0.5 }], ['tongue out', '01-straight', { jawOpen: 0.35, tongueOut: 1 }], ['eyes closed', '01-straight', { eyeBlinkLeft: 1, eyeBlinkRight: 1 }]];
+const T = 360, cols = 4, W = 1280, H = 720;
+const all = [...poses.map((p) => [p, p, null]), ...extra];
+const sheet = document.getElementById('sheet'), g = sheet.getContext('2d');
+sheet.width = cols * T; sheet.height = Math.ceil((all.length + 1) / cols) * T;
+g.fillStyle = '#20262e'; g.fillRect(0, 0, sheet.width, sheet.height);
+const ref = q.get('ref') || '/_test/ref.png';
+const im = new Image(); im.src = ref; await im.decode();
+const k0 = Math.min(T / im.width, T / im.height);
+g.drawImage(im, (T - im.width * k0) / 2, (T - im.height * k0) / 2, im.width * k0, im.height * k0);
+label('reference', 0);
+const frame = document.createElement('canvas'); frame.width = W; frame.height = H; const fc = frame.getContext('2d', { willReadFrequently: true });
+let i = 1;
+for (const [name, pose, blendOver] of all) {
+  const d = await (await fetch(`/_test/poses/${pose}.json`)).json();
+  const pic = new Image(); pic.src = `/_test/poses/${pose}.jpg`; await pic.decode();
+  const a = new Anime();
+  const blend = { ...(d.blend || {}), ...(blendOver || {}) };
+  // a few frames so smoothing settles; the photo is drawn fresh each frame, like the live camera
+  for (let n = 0; n < 12; n++) {
+    fc.drawImage(pic, 0, 0, W, H);
+    // landmarks with the expression override: close the eyes / open the mouth by moving the points
+    const lms = blendOver ? fake(d.lms, blendOver) : d.lms;
+    a.draw(fc, lms, W, H, S, null, blend);
+  }
+  // crop around the face, wide enough to show shoulders
+  const xs = d.lms.map((p) => p.x * W), ys = d.lms.map((p) => p.y * H);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const side = (Math.max(...ys) - Math.min(...ys)) * 2.6;
+  const x = (i % cols) * T, y = Math.floor(i / cols) * T;
+  g.drawImage(frame, cx - side / 2, cy - side * 0.42, side, side, x, y, T, T);
+  label(name, i); i++;
+}
+function fake(lms, b) {
+  const L = lms.map((p) => ({ ...p }));
+  const mv = (idx, dy) => { for (const k of idx) L[k].y += dy; };
+  const fh = Math.abs(lms[152].y - lms[10].y);
+  if (b.eyeBlinkLeft) { for (const [t, bo] of [[159, 145], [386, 374]]) { const m = (L[t].y + L[bo].y) / 2; L[t].y = m - 0.001; L[bo].y = m + 0.001; } }
+  if (b.jawOpen) { mv([14, 17, 152, 87, 317, 178, 402, 84, 314], b.jawOpen * fh * 0.22); }
+  if (b.mouthSmileLeft) { L[61].y -= fh * 0.03; L[291].y -= fh * 0.03; L[61].x -= 0.01; L[291].x += 0.01; }
+  return L;
+}
+function label(t, n) { g.fillStyle = '#fff'; g.font = '600 16px Segoe UI'; g.fillText(t, (n % cols) * T + 8, Math.floor(n / cols) * T + 20); }
+window.__studioDone = true;
+</script></body></html>

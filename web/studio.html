@@ -5,14 +5,15 @@
 <script type="module">
 // Model studio v1.0 — 2026-12-07: the 3D character alone, at fixed angles, next to the reference picture.
 // Tracking only poses and sizes this same model. URL: /studio.html?ref=/_test/ref.png
-import { Face3D } from './face3d.js';
 const q = new URLSearchParams(location.search);
+const model = q.get('model') || 'ours'; // ours | fable | codex | grok
+const { Face3D } = await import(model === 'ours' ? './face3d.js' : `./models/${model}.js`);
 const S = (await (await fetch('/api/settings')).json()).settings;
 Object.assign(S, { animeHair: 'bald' }, JSON.parse(q.get('s') || '{}'));
 const skin = q.get('skin') || '#e8b07e', eye = q.get('eye') || '#5a4636';
 const T = 360, views = [
   ['front', 0, 0], ['3/4 left', 35, 0], ['profile left', 80, 0], ['3/4 right', -35, 0],
-  ['look up', 0, -22], ['look down', 0, 20], ['3/4 down', 30, 14], ['talk + smile', -15, 0, { jawOpen: 0.45, mouthSmileLeft: 0.5, mouthSmileRight: 0.5 }],
+  ['look up', 0, -22], ['look down', 0, 20], ['3/4 down', 30, 14], ['talk + smile', -15, 0, { jawOpen: 0.45, mouthSmileLeft: 0.5, mouthSmileRight: 0.5 }], ['tongue out', 10, 0, { jawOpen: 0.35, tongueOut: 1 }],
 ];
 const sheet = document.getElementById('sheet'), g = sheet.getContext('2d');
 const cols = 3, rows = Math.ceil((views.length + 1) / cols);

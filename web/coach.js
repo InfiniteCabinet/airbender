@@ -27,6 +27,7 @@ export const TARGETS = {
   'brows-up': { checks: [['brows', 0.45, 'ge']], arrow: 'brows' },
   'mouth-open': { checks: [['jaw', 0.4, 'ge']], arrow: 'jaw' },
   'smile': { checks: [['smile', 0.55, 'ge']], arrow: 'smile' },
+  'tongue': { checks: [['jaw', 0.15, 'ge']], arrow: 'jaw' },
   'talk': { checks: [['talk', 0.12, 'ge']], arrow: 'jaw' },
   'lean-back': { checks: [['scale', 0.82, 'le']], arrow: 'back' },
   'lean-in': { checks: [['scale', 1.25, 'ge']], arrow: 'in' },

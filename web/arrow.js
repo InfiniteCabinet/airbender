@@ -14,9 +14,19 @@ import { FilesetResolver, FaceLandmarker, ImageSegmenter } from './vendor/vision
 import { Bald } from './bald.js';
 import { Anime } from './anime.js';
 import { Coach } from './coach.js';
+import { Tongue } from './tongue.js';
 const coach = (window.__coach = new Coach()); // guided pose test: instructions, wireframe and 3D arrows drawn in the video
 const anime = new Anime();
-let face3d = null, face3dLoading = null, lastBlend = null, lastMatrix = null; // 3D face loads the first time it is picked
+const tongue = new Tongue();
+// 2D face: ours (anime.js) or one drawn by another AI (models2d/<name>.js)
+let anime2d = anime, anime2dModel = 'ours';
+function pick2d(name) {
+  if (name === anime2dModel) return;
+  anime2dModel = name;
+  if (name === 'ours') { anime2d = anime; return; }
+  import(`./models2d/${name}.js`).then((m) => { if (anime2dModel === name) anime2d = new m.Anime(); }).catch((e) => { console.error('2D face failed', name, e); anime2d = anime; });
+}
+let face3d = null, face3dLoading = null, face3dModel = null, lastBlend = null, lastMatrix = null; // 3D face loads the first time it is picked
 
 const q = new URLSearchParams(location.search);
 const opt = {
@@ -39,8 +49,14 @@ function applySettings(next) {
   canvas.style.transform = S.mirror ? 'scaleX(-1)' : ''; // mirror the whole picture
   glCanvas.style.transform = canvas.style.transform;
   glCanvas.style.display = S.face3d ? 'block' : 'none';
-  if (S.face3d && !face3dLoading) face3dLoading = import('./face3d.js').then((m) => (face3d = new m.Face3D(glCanvas))).catch((e) => console.error('3D face failed', e));
+  // 3D model: ours (face3d.js) or one built by another AI (models/<name>.js); a new pick swaps the model
+  const want = S.face3d ? S.model3d || 'ours' : null;
+  if (want && want !== face3dModel) {
+    face3dModel = want; face3d?.renderer?.dispose?.(); face3d = null;
+    face3dLoading = import(want === 'ours' ? './face3d.js' : `./models/${want}.js`).then((m) => { if (face3dModel === want) face3d = new m.Face3D(glCanvas); }).catch((e) => console.error('3D face failed', want, e));
+  }
   if (S.bald && !baldReady && visionFiles) { baldReady = Bald.create(visionFiles).then((b) => (bald = b)).catch((e) => console.error('bald effect failed', e)); }
+  pick2d(S.model2d || 'ours');
   if (smoothChanged) resetFilters();
 }
 async function loadSettings() {
@@ -379,7 +395,9 @@ function loop(landmarker) {
         coach.draw(ctx, lms, lastBlend, canvas.width, canvas.height, true); // plain picture + coach during the pose test
         if (lms) { lastFace = t; window.__arrow.faces++; }
       } else if (lms) {
-        if (t - lastFace > 500) { resetFilters(); bald?.reset(); anime.reset(); } // face came back: don't glide from the old spot
+        if (t - lastFace > 500) { resetFilters(); bald?.reset(); anime.reset(); anime2d.reset?.(); } // face came back: don't glide from the old spot
+        if (lastBlend && (S.face3d || S.anime)) lastBlend.tongueOut = tongue.measure(ctx, lms, canvas.width, canvas.height, lastBlend); // read before anything is painted
+        window.__arrow.lms = lms; window.__arrow.blend = lastBlend; window.__arrow.tongueRaw = tongue.raw;
         if (S.face3d) {
           if (face3d) {
             const pick = S.skinPick ? [1, 3, 5].map((i) => parseInt(S.skinColor.slice(i, i + 2), 16)) : null;
@@ -391,7 +409,7 @@ function loop(landmarker) {
         } else if (S.anime) {
           // anime head replaces the whole head (arrow is drawn inside it when bald)
           const skin = S.skinPick ? [1, 3, 5].map((i) => parseInt(S.skinColor.slice(i, i + 2), 16)) : null;
-          anime.draw(ctx, lms, canvas.width, canvas.height, S, skin);
+          anime2d.draw(ctx, lms, canvas.width, canvas.height, S, skin, lastBlend);
           window.__arrow.faces++;
         } else if (S.bald && bald) bald.draw(ctx, video, lms, canvas.width, canvas.height, S, t);
         lastFace = t;
