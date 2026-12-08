@@ -46,6 +46,7 @@ const S = { lift: 0, shift: 0, tilt: 0, width: 1, head: 1, headLength: 1, tail: 
   face3d: false, anime: false, animeSize: 1, animeLine: 1, animeHair: 'spiky', hairColor: '#3b2a26', eyeColor: '#3f7fd8', eyeAuto: true };
 function applySettings(next) {
   const smoothChanged = next.smooth !== S.smooth;
+  if (next.wazzupAt && next.wazzupAt !== S.wazzupAt && Math.abs(Date.now() - next.wazzupAt) < 8000) fx.wazzup(performance.now()); // WAZZZUP! button
   Object.assign(S, next);
   canvas.style.transform = S.mirror ? 'scaleX(-1)' : ''; // mirror the whole picture
   glCanvas.style.transform = fx.c.style.transform = canvas.style.transform;
@@ -84,7 +85,7 @@ function sendSnapshot() {
 const video = document.getElementById('video');
 const canvas = document.getElementById('canvas');
 const glCanvas = document.getElementById('gl');
-const fx = new Fx(document.getElementById('fx')); // glow / wind / air blast, above every scene
+const fx = (window.__fx = new Fx(document.getElementById('fx'))); // glow / wind / air blast, above every scene
 const ctx = canvas.getContext('2d');
 const statusEl = document.getElementById('status');
 const debugEl = document.getElementById('debug');
@@ -401,6 +402,7 @@ function loop(landmarker) {
       } else if (lms) {
         if (t - lastFace > 500) { resetFilters(); bald?.reset(); anime.reset(); anime2d.reset?.(); } // face came back: don't glide from the old spot
         if (lastBlend && (S.face3d || S.anime)) lastBlend.tongueOut = tongue.measure(ctx, lms, canvas.width, canvas.height, lastBlend); // read before anything is painted
+        if (fx.wazzupOn) lastBlend = { ...(lastBlend || {}), jawOpen: Math.max(lastBlend?.jawOpen || 0, 0.6), tongueOut: 1, forceMouth: 0.6 }; // WAZZZUP!: mouth open, tongue out
         window.__arrow.lms = lms; window.__arrow.blend = lastBlend; window.__arrow.tongueRaw = tongue.raw;
         if (S.face3d) {
           if (face3d) {

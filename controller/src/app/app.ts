@@ -7,7 +7,7 @@ type Settings = {
   lift: number; shift: number; tilt: number; width: number; head: number; headLength: number; tail: number;
   opacity: number; glow: number; smooth: number; color: string; outline: boolean; mirror: boolean;
   face3d: boolean; anime: boolean; animeSize: number; animeLine: number; animeHair: 'spiky' | 'short' | 'bald'; hairColor: string; eyeColor: string; eyeAuto: boolean;
-  model2d: Maker; model3d: Maker; fxGlow: boolean; fxWind: boolean; fxBlast: boolean;
+  model2d: Maker; model3d: Maker; fxGlow: boolean; fxWind: boolean; fxBlast: boolean; wazzupAt: number;
   bald: boolean; arrow: boolean; skinPick: boolean; skinColor: string; domeSize: number; baldFill: number; skinBrightness: number; skinWarmth: number; shine: number;
 };
 type Maker = 'ours' | 'fable' | 'codex' | 'grok';
@@ -52,6 +52,7 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
         <button [class.sel]="s()!.fxGlow" [attr.aria-pressed]="s()!.fxGlow" (click)="set('fxGlow', !s()!.fxGlow)" title="Eyes and arrow light up">Avatar glow</button>
         <button [class.sel]="s()!.fxWind" [attr.aria-pressed]="s()!.fxWind" (click)="set('fxWind', !s()!.fxWind)" title="Air swirls around you">Wind</button>
         <button [class.sel]="s()!.fxBlast" [attr.aria-pressed]="s()!.fxBlast" (click)="set('fxBlast', !s()!.fxBlast)" title="Open your mouth wide: rings of air burst out">Air blast</button>
+        <button class="wazzup" (click)="set('wazzupAt', now())" title="Mouth open, tongue out, comic bubble: WAZZZUP!">WAZZZUP!</button>
       </div>
       <nav>
         @for (t of tabs; track t) {
@@ -160,6 +161,7 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
     .makers button, .effects button { flex: 1; padding: 7px 0; border-radius: 8px; border: 1px solid #3a4150; background: #1b1f26; color: #dde; font: inherit; font-size: 13px; cursor: pointer; }
     .makers button.sel { background: #2d6ea3; border-color: #58b7ff; color: #fff; }
     .makers button:disabled { opacity: 0.35; cursor: default; }
+    .effects button.wazzup { background: #fff; color: #000; border: 3px solid #000; font-weight: 900; letter-spacing: 0.5px; }
     .effects button.sel { background: #d9f3ff; border-color: #fff; color: #0b1a2a; box-shadow: 0 0 10px #7fd6ff; }
     nav { display: flex; background: #1b1f26; border-radius: 10px; padding: 3px; }
     nav button { flex: 1; padding: 7px 0; font-size: 13px !important; border: 0; border-radius: 8px; background: none; color: #aab; font: inherit; font-size: 14px; cursor: pointer; }
@@ -253,6 +255,7 @@ export class App implements OnDestroy {
   readonly scene = computed(() => { const s = this.s(); return !s ? null : s.face3d ? 'face3d' : s.anime ? 'anime' : s.bald ? 'bald' : 'arrow'; });
   readonly makers = [{ id: 'ours', label: 'Claude' }, { id: 'fable', label: 'Fable' }, { id: 'codex', label: 'Codex' }, { id: 'grok', label: 'Grok' }] as const;
   readonly maker = computed(() => { const s = this.s(); return !s ? null : this.scene() === 'anime' ? s.model2d || 'ours' : s.model3d || 'ours'; });
+  now() { return Date.now(); }
   setMaker(id: Maker) { this.set(this.scene() === 'anime' ? 'model2d' : 'model3d', id); }
   // which AI-made versions exist yet (each AI writes models2d/<name>.js and models/<name>.js)
   readonly ready = signal<Record<string, boolean>>({ '2d-ours': true, '3d-ours': true });

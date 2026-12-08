@@ -3,14 +3,18 @@
 // - glow ("Avatar state"): eyes and arrow light up white-blue, ramping in and out
 // - wind: air streams swirling around the head and shoulders, with little curls drifting up
 // - blast: open the mouth wide and rings of air burst out of it
+// - WAZZZUP!: a 50s-comic speech bubble (white oval, thick black border, funnel tail to the mouth), ~3 s
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const easeBack = (x) => { const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
 
 export class Fx {
   constructor(canvas) {
     this.c = canvas; this.g = canvas.getContext('2d');
-    this.glow = 0; this.windOn = 0; this.rings = []; this.curls = []; this.lastT = 0; this.blastCool = 0;
+    this.wzStart = -1e9; this.glow = 0; this.windOn = 0; this.rings = []; this.curls = []; this.lastT = 0; this.blastCool = 0;
   }
-  get busy() { return this.glow > 0.01 || this.windOn > 0.01 || this.rings.length > 0; }
+  get busy() { return this.glow > 0.01 || this.windOn > 0.01 || this.rings.length > 0 || this.wazzupOn; }
+  wazzup(t) { this.wzStart = t; }
+  get wazzupOn() { return performance.now() - this.wzStart < 3200; }
 
   // anchors (optional, from the model): { eyes: [{x, y, r}], arrow: [[x, y], ...] | null, arrowDone: bool } in pixels
   draw(lms, W, H, S, t, blend, anchors) {
@@ -33,6 +37,7 @@ export class Fx {
     if (S.fxBlast) this.blast(g, P, w, blend, dt);
     else this.rings = [];
     if (this.glow > 0.01) this.avatar(g, P, at, w, t, S, this.glow, anchors);
+    if (t - this.wzStart < 3200) this.bubble(g, anchors?.mouth || [(P(13)[0] + P(14)[0]) / 2, (P(13)[1] + P(14)[1]) / 2], w, W, H, (t - this.wzStart) / 1000, !!S.mirror);
   }
 
   avatar(g, P, at, w, t, S, k, an) {
@@ -96,6 +101,48 @@ export class Fx {
       }
       g.stroke();
     }
+    g.restore();
+  }
+
+  // comic speech bubble beside the head, its funnel tail pointing at the mouth
+  bubble(g, mouth, w, W, H, age, mirror) {
+    const pop = age < 0.25 ? easeBack(age / 0.25) : age > 2.9 ? Math.max(0, 1 - (age - 2.9) / 0.3) : 1;
+    if (pop <= 0) return;
+    const rx = w * 1.2, ry = w * 0.56;
+    // to the side with more room (in the picture as it is shown), above the mouth
+    const shownX = mirror ? W - mouth[0] : mouth[0];
+    const side = shownX < W / 2 ? 1 : -1, dir = mirror ? -side : side;
+    let cx = mouth[0] + dir * w * 1.75, cy = mouth[1] - w * 1.2;
+    cx = clamp(cx, rx + 8, W - rx - 8); cy = clamp(cy, ry + 8, H - ry - 8);
+    const wob = Math.sin(age * 9) * 0.02;
+    g.save();
+    g.translate(cx, cy); g.scale(pop * (1 + wob), pop * (1 - wob)); g.translate(-cx, -cy);
+    // tail: a curved funnel from the oval's lower edge to just short of the mouth
+    const dl = Math.hypot(cx - mouth[0], cy - mouth[1]) || 1, gap = w * 0.05; // tip stops at the lips
+    const mx = mouth[0] + (cx - mouth[0]) / dl * gap, my = mouth[1] + (cy - mouth[1]) / dl * gap;
+    const bx = cx - dir * rx * 0.35, by = cy + ry * 0.55, half = w * 0.16;
+    const tail = () => {
+      g.beginPath();
+      g.moveTo(bx - half, by);
+      g.quadraticCurveTo((bx + mx) / 2 - dir * w * 0.12, (by + my) / 2 - w * 0.05, mx, my);
+      g.quadraticCurveTo((bx + mx) / 2 + dir * w * 0.05, (by + my) / 2 - w * 0.12, bx + half, by - half * 0.4);
+      g.closePath();
+    };
+    const oval = () => { g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); };
+    const L = Math.max(4, w * 0.055);
+    g.lineJoin = 'round'; g.strokeStyle = '#000'; g.lineWidth = L * 2;
+    tail(); g.stroke(); oval(); g.stroke();
+    g.fillStyle = '#fff'; tail(); g.fill(); oval(); g.fill();
+    // lettering: heavy, slightly tilted, readable even when the picture is mirrored
+    g.translate(cx, cy); if (mirror) g.scale(-1, 1); g.rotate(-0.06);
+    const size = rx * 0.34;
+    const font = (z) => `900 ${z}px Impact, "Arial Black", "Segoe UI Black", sans-serif`;
+    g.font = font(size);
+    const fit = Math.min(1, (rx * 1.6) / g.measureText('WAZZZUP!').width); // stay inside the oval
+    g.font = font(size * fit);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = size * fit * 0.08; g.strokeStyle = '#000'; g.fillStyle = '#e8262c';
+    g.strokeText('WAZZZUP!', 0, size * fit * 0.04); g.fillText('WAZZZUP!', 0, size * fit * 0.04);
     g.restore();
   }
 

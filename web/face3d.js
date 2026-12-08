@@ -301,7 +301,8 @@ export class Face3D {
     const v = new THREE.Vector3();
     const pts = this.eyes.map((e) => { e.iris.getWorldPosition(v).project(this.camera); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; });
     const r = pts.length > 1 ? Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]) * 0.32 : 20;
-    return { eyes: pts.map(([x, y]) => ({ x, y, r })), arrow: null, arrowDone: !!this.glowDecal };
+    this.mouth.getWorldPosition(v).project(this.camera);
+    return { mouth: [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H], eyes: pts.map(([x, y]) => ({ x, y, r })), arrow: null, arrowDone: !!this.glowDecal };
   }
   setGlow(v) { if (this.glowDecal) this.glowDecal.material.opacity = v * 1.1; }
 

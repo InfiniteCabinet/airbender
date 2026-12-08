@@ -48,6 +48,7 @@ function clean(input, base) {
     if (k in input && Number.isFinite(+input[k])) out[k] = Math.min(hi, Math.max(lo, +input[k]));
   }
   if (['spiky', 'short', 'bald'].includes(input.animeHair)) out.animeHair = input.animeHair;
+  if (Number.isFinite(+input.wazzupAt) && +input.wazzupAt > 0) out.wazzupAt = +input.wazzupAt; // WAZZZUP! button press time
   for (const k of ['model3d', 'model2d']) if (['ours', 'fable', 'codex', 'grok'].includes(input[k])) out[k] = input[k];
   for (const k of ['color', 'skinColor', 'hairColor', 'eyeColor']) if (typeof input[k] === 'string' && /^#?[0-9a-f]{6}$/i.test(input[k])) out[k] = '#' + input[k].replace('#', '').toLowerCase();
   for (const k of ['outline', 'mirror', 'bald', 'arrow', 'skinPick', 'anime', 'eyeAuto', 'face3d', 'fxGlow', 'fxWind', 'fxBlast']) if (typeof input[k] === 'boolean') out[k] = input[k];

@@ -193,10 +193,11 @@ export class Anime {
     }
 
     // ---- mouth ----
-    this.mouth(ctx, fx(0, 1.1), fy(0.6, 1.1), s, ink, lw, tongue);
+    this.mouth(ctx, fx(0, 1.1), fy(0.6, 1.1), blend?.forceMouth ? { ...s, mouth: Math.max(s.mouth, blend.forceMouth) } : s, ink, lw, tongue);
     // screen positions of the eyes and the arrow, for the effects layer (Avatar-state glow)
     const cr = Math.cos(s.roll), sr = Math.sin(s.roll), M = (x, y) => [s.x + (x * cr - y * sr) * u, s.y + (x * sr + y * cr) * u];
-    this.anchors = { eyes: [-1, 1].map((sd) => { const [x, y] = M(fx(sd * 0.38), fy(0)); return { x, y, r: 0.2 * u }; }), arrow: this.arrowPts ? this.arrowPts.map(([x, y]) => M(x, y)) : null };
+    const mouthAt = M(fx(0, 1.1), fy(0.6, 1.1));
+    this.anchors = { mouth: mouthAt, eyes: [-1, 1].map((sd) => { const [x, y] = M(fx(sd * 0.38), fy(0)); return { x, y, r: 0.2 * u }; }), arrow: this.arrowPts ? this.arrowPts.map(([x, y]) => M(x, y)) : null };
     ctx.restore();
     ctx.restore();
   }
