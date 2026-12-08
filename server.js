@@ -40,7 +40,7 @@ const NUMBERS = {
   animeLine: [1, 0.3, 2.5],     // anime outline thickness
 };
 const DEFAULTS = { ...Object.fromEntries(Object.entries(NUMBERS).map(([k, v]) => [k, v[0]])), color: '#58b7ff', outline: true, mirror: false, bald: true, arrow: true, skinPick: false, skinColor: '#c8a090',
-  face3d: false, model3d: 'codex', model2d: 'codex', fxGlow: false, fxWind: false, fxBlast: false, anime: false, animeHair: 'spiky', hairColor: '#3b2a26', eyeColor: '#3f7fd8', eyeAuto: true };
+  face3d: false, model3d: 'fable', model2d: 'fable', fxGlow: false, fxWind: false, fxBlast: false, anime: false, animeHair: 'spiky', hairColor: '#3b2a26', eyeColor: '#3f7fd8', eyeAuto: true };
 
 function clean(input, base) {
   const out = { ...base };
