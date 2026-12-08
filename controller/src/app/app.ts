@@ -1,4 +1,4 @@
-// Airbender Arrow controller — v1.7.0 — 2026-12-07
+// Airbender Arrow controller — v1.8.0 — 2026-12-07
 // Sliders for the arrow's position, size and look. Every change is sent to the local server,
 // which pushes it live to every arrow window (OBS browser source and the standalone app).
 import { Component, OnDestroy, computed, signal } from '@angular/core';
@@ -7,8 +7,10 @@ type Settings = {
   lift: number; shift: number; tilt: number; width: number; head: number; headLength: number; tail: number;
   opacity: number; glow: number; smooth: number; color: string; outline: boolean; mirror: boolean;
   face3d: boolean; anime: boolean; animeSize: number; animeLine: number; animeHair: 'spiky' | 'short' | 'bald'; hairColor: string; eyeColor: string; eyeAuto: boolean;
+  model2d: Maker; model3d: Maker; fxGlow: boolean; fxWind: boolean; fxBlast: boolean;
   bald: boolean; arrow: boolean; skinPick: boolean; skinColor: string; domeSize: number; baldFill: number; skinBrightness: number; skinWarmth: number; shine: number;
 };
+type Maker = 'ours' | 'fable' | 'codex' | 'grok';
 type NumKey = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings];
 type Slider = { key: NumKey; label: string; step: number; fmt: (v: number) => string; hint?: string };
 
@@ -35,6 +37,21 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
         @for (sc of scenes; track sc.id) {
           <button role="radio" [attr.aria-checked]="scene() === sc.id" [class.sel]="scene() === sc.id" (click)="setScene(sc.id)">{{ sc.label }}</button>
         }
+      </div>
+      @if (scene() === 'anime' || scene() === 'face3d') {
+        <div class="makers" role="radiogroup" aria-label="Made by">
+          <span>Made by</span>
+          @for (m of makers; track m.id) {
+            <button role="radio" [attr.aria-checked]="maker() === m.id" [class.sel]="maker() === m.id" [disabled]="!ready()[(scene() === 'anime' ? '2d-' : '3d-') + m.id]"
+                    [title]="ready()[(scene() === 'anime' ? '2d-' : '3d-') + m.id] ? 'Made by ' + m.label : m.label + ' has not finished this one yet'"
+                    (click)="setMaker(m.id)">{{ m.label }}</button>
+          }
+        </div>
+      }
+      <div class="effects" aria-label="Effects">
+        <button [class.sel]="s()!.fxGlow" [attr.aria-pressed]="s()!.fxGlow" (click)="set('fxGlow', !s()!.fxGlow)" title="Eyes and arrow light up">Avatar glow</button>
+        <button [class.sel]="s()!.fxWind" [attr.aria-pressed]="s()!.fxWind" (click)="set('fxWind', !s()!.fxWind)" title="Air swirls around you">Wind</button>
+        <button [class.sel]="s()!.fxBlast" [attr.aria-pressed]="s()!.fxBlast" (click)="set('fxBlast', !s()!.fxBlast)" title="Open your mouth wide: rings of air burst out">Air blast</button>
       </div>
       <nav>
         @for (t of tabs; track t) {
@@ -138,6 +155,12 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
     .scenes { display: flex; gap: 6px; }
     .scenes button { flex: 1; padding: 10px 0; border-radius: 10px; border: 1px solid #3a4150; background: #1b1f26; color: #dde; font: inherit; font-weight: 600; cursor: pointer; }
     .scenes button.sel { background: #58b7ff; border-color: #58b7ff; color: #0b1a2a; }
+    .makers, .effects { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+    .makers span { font-size: 12px; color: #9aa3b2; width: 56px; }
+    .makers button, .effects button { flex: 1; padding: 7px 0; border-radius: 8px; border: 1px solid #3a4150; background: #1b1f26; color: #dde; font: inherit; font-size: 13px; cursor: pointer; }
+    .makers button.sel { background: #2d6ea3; border-color: #58b7ff; color: #fff; }
+    .makers button:disabled { opacity: 0.35; cursor: default; }
+    .effects button.sel { background: #d9f3ff; border-color: #fff; color: #0b1a2a; box-shadow: 0 0 10px #7fd6ff; }
     nav { display: flex; background: #1b1f26; border-radius: 10px; padding: 3px; }
     nav button { flex: 1; padding: 7px 0; font-size: 13px !important; border: 0; border-radius: 8px; background: none; color: #aab; font: inherit; font-size: 14px; cursor: pointer; }
     nav button.sel { background: #2f8fff; color: #fff; }
@@ -228,6 +251,18 @@ export class App implements OnDestroy {
   readonly hairStyles = [{ id: 'spiky', label: 'Spiky' }, { id: 'short', label: 'Short' }, { id: 'bald', label: 'Bald + arrow' }] as const;
   readonly hairSwatches = ['#3b2a26', '#111111', '#e8c15a', '#c0392b', '#3a6fd8', '#ffffff'];
   readonly scene = computed(() => { const s = this.s(); return !s ? null : s.face3d ? 'face3d' : s.anime ? 'anime' : s.bald ? 'bald' : 'arrow'; });
+  readonly makers = [{ id: 'ours', label: 'Claude' }, { id: 'fable', label: 'Fable' }, { id: 'codex', label: 'Codex' }, { id: 'grok', label: 'Grok' }] as const;
+  readonly maker = computed(() => { const s = this.s(); return !s ? null : this.scene() === 'anime' ? s.model2d || 'ours' : s.model3d || 'ours'; });
+  setMaker(id: Maker) { this.set(this.scene() === 'anime' ? 'model2d' : 'model3d', id); }
+  // which AI-made versions exist yet (each AI writes models2d/<name>.js and models/<name>.js)
+  readonly ready = signal<Record<string, boolean>>({ '2d-ours': true, '3d-ours': true });
+  async checkMakers() {
+    const out: Record<string, boolean> = { '2d-ours': true, '3d-ours': true };
+    await Promise.all(['fable', 'codex', 'grok'].flatMap((m) => [['2d', 'models2d'], ['3d', 'models']].map(async ([k, dir]) => {
+      try { out[k + '-' + m] = (await fetch(`/${dir}/${m}.js`, { method: 'HEAD', cache: 'no-store' })).ok; } catch { out[k + '-' + m] = false; }
+    })));
+    this.ready.set(out);
+  }
   setScene(id: 'arrow' | 'bald' | 'anime' | 'face3d') {
     this.set('anime', id === 'anime');
     this.set('face3d', id === 'face3d');
@@ -254,7 +289,7 @@ export class App implements OnDestroy {
   constructor() {
     fetch('/api/settings', { cache: 'no-store' })
       .then((r) => r.json())
-      .then((d) => { this.defaults.set(d.defaults); this.ranges.set(d.ranges); this.s.set(d.settings); this.listen(); })
+      .then((d) => { this.defaults.set(d.defaults); this.ranges.set(d.ranges); this.s.set(d.settings); this.listen(); this.checkMakers(); })
       .catch(() => this.error.set(true));
   }
 
