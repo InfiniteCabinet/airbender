@@ -65,8 +65,8 @@ def log(msg):
 
 # ---------------------------------------------------------------- settings (port of server.js)
 NUMBERS = {
-    'lift': [0.5, -1, 1], 'shift': [0, -0.5, 0.5], 'tilt': [0, -30, 30], 'width': [1.3, 0.2, 3],
-    'head': [1, 0.2, 3], 'headLength': [1.81, 0.2, 3], 'tail': [0.76, 0, 1.5], 'opacity': [0.76, 0, 1],
+    'lift': [0, -1, 1], 'shift': [0, -0.5, 0.5], 'tilt': [0, -30, 30], 'width': [1.3, 0.2, 3],
+    'head': [1, 0.2, 3], 'headLength': [1, 0.2, 3], 'tail': [0.76, 0, 1.5], 'opacity': [0.76, 0, 1],
     'glow': [2.15, 0, 4], 'smooth': [2.5, 0.1, 5], 'domeSize': [1.08, 0.7, 1.5], 'baldFill': [1, 0, 1],
     'skinBrightness': [0.14, -1, 1], 'skinWarmth': [0.02, -1, 1], 'shine': [0.44, 0, 1],
     'animeSize': [1.1, 0.6, 1.6], 'animeLine': [1, 0.3, 2.5],

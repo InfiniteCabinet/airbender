@@ -238,7 +238,7 @@ async function openCamera() {
   const listCams = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
   const choose = (cams) => (opt.cam && cams.find((c) => c.label.toLowerCase().includes(opt.cam)))
     || cams.find((c) => c.label && !OWN_CAM.test(c.label)); // never feed a virtual camera (OBS, Airbender) back in
-  const OWN_CAM = /virtual|obs|airbender|unity video|ndi webcam|ndi video|snap camera|xsplit|manycam|droidcam source|camo|e2esoft|splitcam/i; // virtual cameras, never the default
+  const OWN_CAM = /^airbender$|^unity video capture|virtual cam|obs virtual|obs-camera|^ndi webcam|snap camera|xsplit|manycam|e2esoft|splitcam/i; // virtual cameras: never the default
   // Open a camera, retrying while it is still held by something that is letting go of it.
   const open = async (deviceId) => {
     for (let i = 0; ; i++) {
@@ -469,7 +469,7 @@ function loop(landmarker) {
       if (e?.name === 'NotAllowedError') msg = 'Windows refused the webcam.\nSettings > Privacy > Camera: allow desktop apps.';
       fetch('/api/page-error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: msg }) }).catch(() => {});
       navigator.mediaDevices?.enumerateDevices().then((d) => fetch('/api/cameras', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(d.filter((c) => c.kind === 'videoinput' && c.label && !/airbender|unity video|obs virtual/i.test(c.label)).map((c) => c.label)) })).catch(() => {});
+        body: JSON.stringify(d.filter((c) => c.kind === 'videoinput' && c.label && !/^airbender$|^unity video capture|obs virtual/i.test(c.label)).map((c) => c.label)) })).catch(() => {});
     } else {
       if (e?.name === 'NotReadableError') msg = 'The camera is busy.\nHide or remove the other webcam source in OBS\n(this page opens the camera itself).';
       if (e?.name === 'NotAllowedError') msg = 'Camera permission was refused.\nStart OBS with --enable-media-stream.';

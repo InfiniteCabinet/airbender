@@ -1,3 +1,19 @@
+# Airbender — v1.0.0 — 2026-12-08
+
+## The installable app (no OBS)
+Download: https://airbender-camera.netlify.app (Windows 10/11, 64-bit). It installs `Airbender.exe` and a virtual camera
+named **Airbender**. Pick that camera in Zoom, Meet and other apps.
+- `app/airbender.py`: the whole app. It serves `web/` and the settings API on 127.0.0.1:38877, runs the effect page in a
+  hidden Edge window (frames come back on ws 38878 with a per-run token) and sends them to the Airbender camera. It also
+  adds a tray icon and opens the controller and preview windows. The hidden Edge sits in a kill-on-close job object.
+- `app/camera_doctor.py`: the controller's **Troubleshoot** panel. It lists the apps using a camera and can close them.
+  It can also reset the Windows camera service.
+- `installer/airbender.iss`: the Inno Setup script. It registers the MIT Unity Capture filter (`installer/camera`) under
+  the name "Airbender", plus `airbender://` links and the shortcuts (Airbender, Airbender Controller, Airbender Preview,
+  Quit Airbender).
+- Build: `pwsh -File app\build.ps1`. Deploy the site: `pwsh -File site\deploy.ps1` (Angular site in `site/`).
+- Run options: `Airbender.exe [--background | --controller | --preview | --quit]`. Testing: `--no-tray --test-video file.mp4`.
+
 # Airbender Arrow for OBS — v1.0.0 — 2026-12-07
 
 Live blue airbender arrow on your head in OBS. The arrow runs from the top of your head, down your forehead, to a point between your brows, and follows your head as you move. It runs fully offline: MediaPipe Face Landmarker files are in `web/vendor`.
