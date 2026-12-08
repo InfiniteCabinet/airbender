@@ -74,3 +74,5 @@ See `C:\fable5\software\2026-12-airbender-arrow-obs-v1\README.md`, section "Set 
 - **WAZZZUP! button** (controller, next to the effects): for ~3 s every character opens its mouth and sticks its tongue out, and a 50s-comic speech bubble (white oval, thick black border, funnel tail to the mouth, red block letters) pops in beside the head. Text stays readable when the picture is mirrored. Check: `node test/wazzup-test.js <pose.jpg> <dir>` → `test/render/wazzup-sheet.jpg`, all 6 cases (3 2D makers, 2 3D makers, mirrored) 0 page errors.
 
 - **Dance-off result (Jeff):** Fable wins. Fable's 2D and 3D are now the defaults (server.js) and the live pick; the other makers stay selectable in the Made-by row.
+
+- **Camera app stuck on Loading (23:05–23:30):** an old camera page from an earlier run stayed open and kept the webcam, so new runs got no picture. Fixed by closing every camera process and starting the app again from its Start Menu shortcut; it runs at about 15 fps with its preview window.
