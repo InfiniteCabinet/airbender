@@ -1,4 +1,4 @@
-"""Airbender Arrow standalone camera - v1.4.0 - 2026-12-07
+"""Airbender Arrow standalone camera - v1.6.0 - 2026-12-07
 
 No OBS needed. Reads the webcam, tracks the face with MediaPipe Face Landmarker, paints the
 blue airbender arrow and sends the result to a virtual camera that Zoom / Teams / Meet can
@@ -31,7 +31,8 @@ LOG = os.path.join(HERE, 'airbender_cam.log')
 S = dict(lift=0.0, shift=0.0, tilt=0.0, width=1.0, head=1.0, headLength=1.0, tail=1.0,
          opacity=0.92, glow=1.0, smooth=1.0, color='#58b7ff', outline=True, mirror=False,
          bald=False, domeSize=1.0, baldFill=1.0, skinBrightness=0.0, skinWarmth=0.0, shine=0.5,
-         arrow=True, skinPick=False, skinColor='#c8a090')
+         arrow=True, skinPick=False, skinColor='#c8a090',
+         anime=False, animeSize=1.1, animeLine=1.0, animeHair='spiky', hairColor='#3b2a26', eyeColor='#3f7fd8', eyeAuto=True)
 snapshot_wanted = threading.Event()  # controller's skin-colour picker asked for a picture
 settings_loaded = threading.Event()
 settings_version = [0]
@@ -171,8 +172,12 @@ def build_arrow(P):
     corner_l = base - r * head_half + side_curve(head_half)
     corner_r = base + r * head_half + side_curve(head_half)
     shift = r * (S['shift'] * w)
-    outline = [p + shift for p in left + [corner_l, tip, corner_r] + right[::-1]]
-    return np.array([[p[0], p[1]] for p in outline]), w
+    xy = lambda p: [(p + shift)[0], (p + shift)[1]]
+    # convex pieces (shaft segments + arrowhead): filled one by one, so the shape is always solid
+    # even where the tail folds back over itself (OpenCV fills self-overlapping outlines with holes)
+    pieces = [np.array([xy(left[i]), xy(left[i + 1]), xy(right[i + 1]), xy(right[i])]) for i in range(len(left) - 1)]
+    pieces.append(np.array([xy(corner_l), xy(tip), xy(corner_r)]))
+    return pieces, w
 
 
 def hex_to_bgr(h: str):
@@ -180,62 +185,88 @@ def hex_to_bgr(h: str):
     return int(h[4:6], 16), int(h[2:4], 16), int(h[0:2], 16)
 
 
-def draw_arrow(frame, outline, w):
+def draw_arrow(frame, pieces, w):
     """Blend the arrow into the frame, working only on the box around it (fast at 1080p)."""
     H, W = frame.shape[:2]
     k = int(0.05 * w * S['glow']) * 2 + 1 if S['glow'] > 0 else 1
     pad = k + 4
-    x0, y0 = np.floor(outline.min(0)).astype(int) - pad
-    x1, y1 = np.ceil(outline.max(0)).astype(int) + pad
+    allp = np.vstack(pieces)
+    x0, y0 = np.floor(allp.min(0)).astype(int) - pad
+    x1, y1 = np.ceil(allp.max(0)).astype(int) + pad
     x0, y0, x1, y1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
     if x1 <= x0 or y1 <= y0:
         return
     roi = frame[y0:y1, x0:x1]
-    pts = np.round(outline - [x0, y0]).astype(np.int32)
-    color = hex_to_bgr(S['color'])
     mask = np.zeros(roi.shape[:2], np.uint8)
-    cv2.fillPoly(mask, [pts], 255, lineType=cv2.LINE_AA)
+    for pc in pieces:  # union of convex pieces = solid arrow
+        cv2.fillConvexPoly(mask, np.round((pc - [x0, y0]) * 16).astype(np.int32), 255, cv2.LINE_AA, 4)
+    color = hex_to_bgr(S['color'])
     a = mask.astype(np.float32) / 255 * S['opacity']
     if S['glow'] > 0:  # soft halo around the arrow
         halo = cv2.GaussianBlur(mask, (k, k), 0).astype(np.float32) / 255 * 0.6 * min(S['glow'], 2) / 2
         a = np.maximum(a, halo * S['opacity'])
     a = a[..., None]
     roi[:] = (roi * (1 - a) + np.array(color, np.float32) * a).astype(np.uint8)
-    if S['outline']:
+    if S['outline']:  # one clean outline around the whole shape
+        contours, _ = cv2.findContours((mask > 127).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         edge = roi.copy()
-        cv2.polylines(edge, [pts], True, (168, 95, 29), max(1, int(0.006 * w)), cv2.LINE_AA)
+        cv2.drawContours(edge, contours, -1, (168, 95, 29), max(1, int(0.006 * w)), cv2.LINE_AA)
         o = min(1, S['opacity'] * 0.6)
         cv2.addWeighted(edge, o, roi, 1 - o, 0, roi)
 
 # ---------------------------------------------------------------- zoomed face detection
-def make_person_segmenter():
-    import mediapipe as mp
-    from mediapipe.tasks import python as mpt
-    from mediapipe.tasks.python import vision
-    model = os.path.abspath(os.path.join(HERE, '..', 'web', 'vendor', 'selfie_segmenter_landscape.tflite'))
-    return vision.ImageSegmenter.create_from_options(vision.ImageSegmenterOptions(
-        base_options=mpt.BaseOptions(model_asset_path=model), running_mode=vision.RunningMode.VIDEO,
-        output_confidence_masks=True, output_category_mask=False))
+class PersonMask(threading.Thread):
+    """Where the people are, refreshed about once a second in the background (DeepLab, 'person'
+    class). A face only counts if it sits on a person, so writing on a whiteboard that the face
+    model mistakes for a face is ignored. Works for people far from the camera too."""
 
+    def __init__(self):
+        super().__init__(daemon=True)
+        import mediapipe as mp
+        from mediapipe.tasks import python as mpt
+        from mediapipe.tasks.python import vision
+        self.mp = mp
+        model = os.path.abspath(os.path.join(HERE, '..', 'web', 'vendor', 'deeplab_v3.tflite'))
+        self.seg = vision.ImageSegmenter.create_from_options(vision.ImageSegmenterOptions(
+            base_options=mpt.BaseOptions(model_asset_path=model), running_mode=vision.RunningMode.IMAGE,
+            output_category_mask=True, output_confidence_masks=False))
+        self.frame = None
+        self.mask = None  # bool array, small
+        self.wake = threading.Event()
+        self.start()
+
+    def feed(self, frame_bgr):
+        self.frame = cv2.resize(frame_bgr, (640, 360), interpolation=cv2.INTER_AREA)
+        self.wake.set()
+
+    def run(self):
+        while True:
+            self.wake.wait()
+            self.wake.clear()
+            f = self.frame
+            try:
+                r = self.seg.segment(self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=cv2.cvtColor(f, cv2.COLOR_BGR2RGB)))
+                m = r.category_mask.numpy_view()
+                self.mask = cv2.dilate((m.reshape(m.shape[:2]) == 15).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+            except Exception as e:  # never stop the camera over this
+                log(f'person mask: {e}')
+            time.sleep(1.0)
+
+    def on_person(self, lms):
+        m = self.mask
+        if m is None:
+            return True  # not known yet
+        mh, mw = m.shape
+        pts = [m[min(mh - 1, max(0, int(lms[i][1] * mh))), min(mw - 1, max(0, int(lms[i][0] * mw)))] for i in (1, 151, 50, 280, 152)]
+        return sum(pts) >= 3
 
 class ZoomedDetector:
     """Searches zoomed crops so a face across the room is found, then follows it."""
 
     def __init__(self, landmarker):
         self.lm, self.roi, self.misses, self.step, self.hits = landmarker, None, 0, 0, 0
-        self.person, self.person_n, self.person_ts = make_person_segmenter(), 0, -1
-
-    def on_person(self, frame_bgr, lms, ts_ms):
-        """A face must sit on a person (selfie segmenter); writing on a whiteboard does not."""
-        import mediapipe as mp
-        ts = max(ts_ms, self.person_ts + 1)
-        self.person_ts = ts
-        small = cv2.resize(frame_bgr, (256, 144), interpolation=cv2.INTER_AREA)
-        res = self.person.segment_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(small, cv2.COLOR_BGR2RGB)), ts)
-        m = res.confidence_masks[0].numpy_view()
-        mh, mw = m.shape[:2]
-        vals = [m[min(mh - 1, max(0, int(lms[i][1] * mh))), min(mw - 1, max(0, int(lms[i][0] * mw)))] for i in (1, 151, 50, 280, 152)]
-        return float(np.mean(vals)) > 0.4
+        self.person = PersonMask()
+        self.person_n = 0
 
     def search_rois(self, W, H):
         out = [None]
@@ -281,7 +312,9 @@ class ZoomedDetector:
         s = int(round(s))
         self.roi = (int(round(min(max(cx - s / 2, 0), W - s))), int(round(min(max(cy - s / 2, 0), H - s))), s)
         self.person_n += 1
-        if (self.hits == 0 or self.person_n % 30 == 0) and not self.on_person(frame_bgr, lms, ts_ms):
+        if self.person_n % 30 == 1:
+            self.person.feed(frame_bgr)
+        if not self.person.on_person(lms):
             self.hits, self.roi = 0, None
             return None
         self.hits += 1
@@ -341,6 +374,9 @@ def main():
     ap.add_argument('--no-preview', action='store_true')
     ap.add_argument('--no-vcam', action='store_true', help='preview only (testing)')
     ap.add_argument('--test-video', help='use a video file instead of the webcam')
+    ap.add_argument('--window', help='use a window instead of the webcam: part of its title, e.g. "Zoom Meeting"')
+    ap.add_argument('--crop', default='0.06,0,0.10,0',
+                    help='with --window: top,right,bottom,left to cut off, as fractions (Zoom title bar + toolbar)')
     ap.add_argument('--frames', type=int, default=0, help='stop after N frames (testing)')
     ap.add_argument('--save', help='save the last frame as PNG (testing)')
     a = ap.parse_args()
@@ -348,7 +384,13 @@ def main():
     threading.Thread(target=settings_thread, daemon=True).start()
     title = 'Airbender Arrow - in Zoom/Teams pick "OBS Virtual Camera" - Esc to quit'
 
-    cap = cv2.VideoCapture(a.test_video) if a.test_video else open_camera(a.cam, a.width, a.height)
+    if a.window:
+        from window_capture import WindowCapture
+        cap = WindowCapture(a.window, a.width, a.height, tuple(float(x) for x in a.crop.split(',')), log=log)
+    elif a.test_video:
+        cap = cv2.VideoCapture(a.test_video)
+    else:
+        cap = open_camera(a.cam, a.width, a.height)
     ok, frame = cap.read()
     if not ok:
         msg = 'Camera busy or missing.\nClose OBS / Zoom preview using the webcam, then start again.'
@@ -381,6 +423,7 @@ def main():
     t0 = time.monotonic()
     last_face, n, faces = 0.0, 0, 0
     bald = None
+    anime = None
     last_ts = -1
     while True:
         if n:
@@ -399,22 +442,32 @@ def main():
             ok_j, jpg = cv2.imencode('.jpg', cv2.flip(frame, 1) if S['mirror'] else frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
             if ok_j:
                 threading.Thread(target=lambda b=jpg.tobytes(): urllib.request.urlopen(urllib.request.Request(f'{SERVER}/api/snapshot', data=b, method='POST'), timeout=5), daemon=True).start()
+        if n % 30 == 0:
+            det.person.feed(frame)  # keep the person map fresh even while no face is found
         lms = det.detect(frame, ts)
         if lms:
             if t - last_face > 0.5:
                 filters.clear()
                 if bald:
                     bald.reset()
+                if anime:
+                    anime.reset()
             last_face = t
-            if S['bald']:
+            faces += 1
+            if S['anime']:  # anime head replaces the whole head
+                if anime is None:
+                    from anime import Anime
+                    anime = Anime()
+                h = S['skinColor']
+                anime.draw(frame, lms, S, (int(h[5:7], 16), int(h[3:5], 16), int(h[1:3], 16)) if S['skinPick'] else None)
+            elif S['bald']:
                 if bald is None:
                     from bald import Bald
                     bald = Bald()
                 bald.draw(frame, lms, S, ts)
             arrow = build_arrow(smoothed(lms, W, H, t))
-            if arrow is not None and S['arrow']:
+            if arrow is not None and S['arrow'] and not S['anime']:
                 draw_arrow(frame, *arrow)
-                faces += 1
         out = cv2.flip(frame, 1) if S['mirror'] else frame
         if vcam:
             vcam.send(out)
@@ -429,7 +482,7 @@ def main():
         n += 1
         if a.frames and n >= a.frames:
             break
-    log(f'frames {n}, arrow drawn on {faces}, {n / max(time.monotonic() - t0, 1e-3):.1f} fps')
+    log(f'frames {n}, face found on {faces}, {n / max(time.monotonic() - t0, 1e-3):.1f} fps')
     if a.save:
         cv2.imwrite(a.save, out)
     cap.release()

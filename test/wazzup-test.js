@@ -6,7 +6,7 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   const y4m = path.join(out, 'pose.y4m');
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-loop', '1', '-i', path.resolve(process.argv[2]), '-t', '2', '-r', '15', '-vf', 'scale=1280:720', '-pix_fmt', 'yuv420p', y4m]);
   const cases = [['2d-ours', { anime: true, face3d: false, model2d: 'ours' }], ['2d-codex', { anime: true, face3d: false, model2d: 'codex' }], ['2d-fable', { anime: true, face3d: false, model2d: 'fable' }],
-    ['3d-ours', { anime: false, face3d: true, model3d: 'ours' }], ['3d-codex', { anime: false, face3d: true, model3d: 'codex' }], ['mirrored-2d', { anime: true, face3d: false, model2d: 'ours', mirror: true }]];
+    ['3d-ours', { anime: false, face3d: true, model3d: 'ours' }], ['3d-codex', { anime: false, face3d: true, model3d: 'codex' }], ['mirrored-2d', { anime: true, face3d: false, model2d: 'ours', mirror: true }], ['3d-fable', { anime: false, face3d: true, model3d: 'fable' }]];
   for (const [name, o] of cases) {
     const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${y4m}`, '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
     const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
