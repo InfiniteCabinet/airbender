@@ -143,8 +143,9 @@ export class Face3D {
       bowl.scale.set(0.34, 0.8, 0.62); bowl.position.set(sx * 0.01, -0.005, 0.004); earG.add(bowl);
     }
     // nose: bump, hook line, shadow under it
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.055, 20, 14), skin);
-    nose.scale.set(0.9, 0.8, 1.1); nose.position.copy(at(0, -0.37, -0.01)); head.add(nose);
+    const nose = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.055, 20, 14), skin), 0.012);
+    nose.scale.set(0.9, 0.85, 1.7); // sticks out so the profile has a nose
+    nose.position.copy(at(0, -0.37, -0.01)); head.add(nose);
     const hook = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.008, 6, 16, Math.PI * 0.75), dark);
     hook.rotation.z = Math.PI * 1.15; hook.position.copy(at(0.014, -0.4, 0.03)); head.add(hook);
     const nshadow = new THREE.Mesh(new THREE.CircleGeometry(1, 20), flatShadow);
@@ -194,15 +195,15 @@ export class Face3D {
       const mantle = outlined(new THREE.Mesh(new THREE.SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.42), gold));
       mantle.scale.set(1.05, 0.42, 0.6); mantle.position.set(0, -0.12, -0.06); this.body.add(mantle);
       // collar: a tall band around the neck, open in a V at the front (theta 0 = front), flaring at the top
-      const gapA = 0.55, cg = new THREE.CylinderGeometry(0.36, 0.3, 0.5, 48, 1, true, gapA, Math.PI * 2 - 2 * gapA);
-      const collar = new THREE.Mesh(cg, gold); collar.position.set(0, 0.4, -0.05); this.body.add(collar);
+      const gapA = 0.55, cg = new THREE.CylinderGeometry(0.6, 0.34, 0.45, 48, 1, true, gapA, Math.PI * 2 - 2 * gapA);
+      const collar = new THREE.Mesh(cg, gold); collar.position.set(0, 0.42, -0.05); this.body.add(collar);
       collar.add(new THREE.Mesh(cg, goldIn));
-      const rimTop = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.016, 6, 48, Math.PI * 2 - 2 * gapA), dark);
-      rimTop.rotation.set(-Math.PI / 2, 0, Math.PI / 2 - gapA); rimTop.position.y = 0.25; rimTop.rotation.order = 'XYZ'; collar.add(rimTop);
+      const rimTop = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.018, 6, 48, Math.PI * 2 - 2 * gapA), dark);
+      rimTop.rotation.set(-Math.PI / 2, 0, Math.PI / 2 - gapA); rimTop.position.y = 0.225; rimTop.rotation.order = 'XYZ'; collar.add(rimTop);
       for (const sx of [-1, 1]) { // ink down both edges of the V
         const a = sx > 0 ? gapA : -gapA;
-        const e = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.52, 6), dark);
-        e.position.set(0.33 * Math.sin(a), 0, 0.33 * Math.cos(a)); e.rotation.z = -sx * 0.15; collar.add(e);
+        const e = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.5, 6), dark);
+        e.position.set(0.47 * Math.sin(a), 0, 0.47 * Math.cos(a)); e.rotation.z = -sx * 0.5; collar.add(e);
       }
     }
     // hair
