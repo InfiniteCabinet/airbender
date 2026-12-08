@@ -83,7 +83,7 @@ export class Anime {
   colors(ctx, lms, W, H, S, skinRgb) {
     this.measure(lms, W, H);
     this.sample(ctx, lms, W, H);
-    const skin = skinRgb || animeSkin(this.skinSample || [235, 200, 180]);
+    const skin = animeSkin(skinRgb || this.skinSample || [235, 200, 180]); // always a warm anime hue; the pick only sets how light
     const eye = S.eyeAuto && this.eyeSample ? vivid(this.eyeSample) : S.eyeColor;
     return { skin, eye };
   }
@@ -94,8 +94,8 @@ export class Anime {
     const u = s.w * S.animeSize;
     const lw = Math.max(1.5, u * 0.012 * S.animeLine);
     const ink = '#2a1e22';
-    // picked colour is used as-is; a camera sample keeps its lightness but gets a warm anime skin hue
-    const base = skinRgb || animeSkin(this.skinSample || [235, 200, 180]);
+    // picked colour or camera sample: keeps its lightness, gets a warm anime skin hue (room light can be lavender)
+    const base = animeSkin(skinRgb || this.skinSample || [235, 200, 180]);
     const skin = toCss(base, 1.04);
     const skinShade = toCss(base, 0.86);
     const eyeCol = S.eyeAuto && this.eyeSample ? vivid(this.eyeSample) : S.eyeColor;
@@ -291,7 +291,7 @@ function darken(h, k = 0.4) { return rgbHex(hexRgb(h).map((v) => v * (1 - k))); 
 function lighten(h, k = 0.4) { return rgbHex(hexRgb(h).map((v) => v + (255 - v) * k)); }
 function animeSkin(rgb) {
   const l = (Math.max(...rgb) + Math.min(...rgb)) / 510;
-  const hex = hslHex(24, 0.62, Math.max(0.55, Math.min(0.88, l + 0.12)));
+  const hex = hslHex(28, 0.55, Math.max(0.7, Math.min(0.88, l + 0.2))); // light peach, like the cartoon
   return hexRgb(hex);
 }
 // camera eye colour is dull and dark; push it to an anime-bright version of the same hue

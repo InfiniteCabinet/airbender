@@ -16,7 +16,7 @@ import { Anime } from './anime.js';
 import { Coach } from './coach.js';
 const coach = (window.__coach = new Coach()); // guided pose test: instructions, wireframe and 3D arrows drawn in the video
 const anime = new Anime();
-let face3d = null, face3dLoading = null, lastBlend = null; // 3D face loads the first time it is picked
+let face3d = null, face3dLoading = null, lastBlend = null, lastMatrix = null; // 3D face loads the first time it is picked
 
 const q = new URLSearchParams(location.search);
 const opt = {
@@ -242,7 +242,7 @@ async function makeLandmarker() {
   ImageSegmenter.createFromOptions(files, { baseOptions: { modelAssetPath: new URL('./vendor/deeplab_v3.tflite', location.href).href, delegate: 'GPU' }, runningMode: 'VIDEO', outputConfidenceMasks: false, outputCategoryMask: true })
     .then((s) => (personSeg = s)).catch((e) => console.warn('person check unavailable', e));
   const base = { modelAssetPath: new URL('./vendor/face_landmarker.task', location.href).href };
-  const o = { runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true, minFaceDetectionConfidence: 0.6, minFacePresenceConfidence: 0.6, minTrackingConfidence: 0.5 };
+  const o = { runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true, minFaceDetectionConfidence: 0.6, minFacePresenceConfidence: 0.6, minTrackingConfidence: 0.5 };
   try { return await FaceLandmarker.createFromOptions(files, { ...o, baseOptions: { ...base, delegate: 'GPU' } }); }
   catch (e) { console.warn('GPU delegate failed, using CPU', e); return await FaceLandmarker.createFromOptions(files, { ...o, baseOptions: { ...base, delegate: 'CPU' } }); }
 }
@@ -284,6 +284,7 @@ function detectZoomed(landmarker, t) {
   }
   const raw = res.faceLandmarks?.[0];
   if (raw) lastBlend = Object.fromEntries((res.faceBlendshapes?.[0]?.categories || []).map((k) => [k.categoryName, k.score]));
+  if (raw) lastMatrix = res.facialTransformationMatrixes?.[0]?.data || null; // head rotation (used by the 3D face)
   if (!raw) {
     if (roi && ++misses > 8) { roi = null; searchStep = 0; hits = 0; }
     else if (!roi) hits = 0; // lost it: search again
@@ -383,7 +384,8 @@ function loop(landmarker) {
           if (face3d) {
             const pick = S.skinPick ? [1, 3, 5].map((i) => parseInt(S.skinColor.slice(i, i + 2), 16)) : null;
             const col = anime.colors(ctx, lms, canvas.width, canvas.height, S, pick);
-            face3d.update(lms, lastBlend, canvas.width, canvas.height, S, col.skin, col.eye);
+            face3d.update(lms, lastBlend, canvas.width, canvas.height, S, col.skin, col.eye, lastMatrix);
+            window.__arrow.f3 = face3d.debug;
           }
           window.__arrow.faces++;
         } else if (S.anime) {
