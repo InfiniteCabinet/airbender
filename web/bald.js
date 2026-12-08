@@ -1,4 +1,4 @@
-// Airbender Arrow — bald effect — v1.4.0 — 2026-12-07
+// Airbender Arrow — bald effect — v1.5.0 — 2026-12-08
 // Replaces the hair on top of the head with a smooth scalp in the person's own skin colour.
 //  1. MediaPipe hair segmenter finds the hair (in a zoomed square around the head).
 //  2. A "dome" (bald skull outline) is built from the face-oval landmarks, pushed out to the
@@ -7,6 +7,7 @@
 //     the forehead, shaded like a round head.
 //  4. Hair sticking out beyond the dome is filled in from the background around it.
 import { ImageSegmenter } from './vendor/vision_bundle.mjs';
+import { faceSkinMode } from './skin.js';
 
 // MediaPipe face oval, upper half from the left ear over the top to the right ear
 const OVAL_UPPER = [234, 127, 162, 21, 54, 103, 67, 109, 10, 338, 297, 332, 284, 251, 389, 356, 454];
@@ -59,28 +60,10 @@ export class Bald {
   }
   reset() { this.smooth.clear(); this.haveHair = false; }
 
-  // skin colour: a grid of small patches over the forehead (between the brows and the hairline);
-  // the darkest and brightest quarter are dropped (shadows, shine), the rest averaged
-  sampleSkin(ctx, lms, W, H, w) {
-    const P = (i) => this.px(lms, i, W, H);
-    const top = P(10), chin = P(152);
-    let ux = top[0] - chin[0], uy = top[1] - chin[1]; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
-    const rx = -uy, ry = ux;
-    const brow = BROWS.map(P).reduce((s, p) => [s[0] + p[0] / BROWS.length, s[1] + p[1] / BROWS.length], [0, 0]);
-    const r = Math.max(2, Math.round(w * 0.015));
-    const cols = [];
-    for (const a of [0.3, 0.5, 0.7]) for (const b of [-0.16, -0.06, 0.06, 0.16]) {
-      const x = brow[0] + (top[0] - brow[0]) * a + rx * b * w, y = brow[1] + (top[1] - brow[1]) * a + ry * b * w;
-      if (x < r || y < r || x > W - r || y > H - r) continue;
-      const d = ctx.getImageData(Math.round(x - r), Math.round(y - r), 2 * r, 2 * r).data;
-      let R = 0, G = 0, B = 0, n = 0;
-      for (let k = 0; k < d.length; k += 4) { R += d[k]; G += d[k + 1]; B += d[k + 2]; n++; }
-      if (n) cols.push([R / n, G / n, B / n]);
-    }
-    if (cols.length < 3) return;
-    cols.sort((p, q) => p[0] + p[1] + p[2] - (q[0] + q[1] + q[2]));
-    const mid = cols.slice(Math.floor(cols.length / 4), Math.ceil((cols.length * 3) / 4));
-    const m = [0, 1, 2].map((k) => mid.reduce((s, c) => s + c[k], 0) / mid.length);
+  // skin colour: the most common colour inside the face mesh outline (skin.js)
+  sampleSkin(ctx, lms, W, H) {
+    const m = faceSkinMode(ctx, lms, W, H);
+    if (!m) return;
     if (!this.skin) this.skin = m; else for (let j = 0; j < 3; j++) this.skin[j] += 0.2 * (m[j] - this.skin[j]);
     window.__arrow && (window.__arrow.skin = this.skin.map(Math.round));
   }
@@ -90,7 +73,7 @@ export class Bald {
     const left = L(234), right = L(454), top = L(10), chin = L(152);
     const w = Math.hypot(right[0] - left[0], right[1] - left[1], right[2] - left[2]);
     if (w < 30) return;
-    if (this.frame++ % 10 === 0 || !this.skin) this.sampleSkin(ctx, lms, W, H, w);
+    if (this.frame++ % 10 === 0 || !this.skin) this.sampleSkin(ctx, lms, W, H);
 
     // 2D frame: c = middle between the ears, u2 = image "up" of the head, r2 = across
     const c = [(left[0] + right[0]) / 2, (left[1] + right[1]) / 2];

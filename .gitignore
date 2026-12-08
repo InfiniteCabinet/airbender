@@ -31,3 +31,4 @@ standalone/.claude/
 site/node_modules/
 site/.angular/
 site/dist/
+test/out/

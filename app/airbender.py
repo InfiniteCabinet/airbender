@@ -70,13 +70,16 @@ NUMBERS = {
     'glow': [2.15, 0, 4], 'smooth': [2.5, 0.1, 5], 'domeSize': [1.08, 0.7, 1.5], 'baldFill': [1, 0, 1],
     'skinBrightness': [0.14, -1, 1], 'skinWarmth': [0.02, -1, 1], 'shine': [0.44, 0, 1],
     'animeSize': [1.1, 0.6, 1.6], 'animeLine': [1, 0.3, 2.5],
+    'captionX': [0.5, 0, 1], 'captionY': [0.93, 0, 1], 'captionSize': [1, 0.3, 4],
 }
-BOOLS = ['outline', 'mirror', 'bald', 'arrow', 'skinPick', 'anime', 'eyeAuto', 'face3d', 'fxGlow', 'fxWind', 'fxBlast']
-COLORS = ['color', 'skinColor', 'hairColor', 'eyeColor']
+BOOLS = ['outline', 'mirror', 'bald', 'arrow', 'skinPick', 'anime', 'eyeAuto', 'face3d', 'fxGlow', 'fxWind', 'fxBlast', 'caption']
+COLORS = ['color', 'skinColor', 'hairColor', 'eyeColor', 'captionColor']
+CAPTION_TEXT = 'no GCM tokens were spent in the making of this plug-in'
 DEFAULTS = {**{k: v[0] for k, v in NUMBERS.items()}, 'color': '#58b7ff', 'outline': True, 'mirror': False, 'bald': True,
             'arrow': True, 'skinPick': False, 'skinColor': '#c8a090', 'face3d': False, 'model3d': 'fable', 'model2d': 'fable',
             'fxGlow': False, 'fxWind': False, 'fxBlast': False, 'anime': False, 'animeHair': 'spiky', 'hairColor': '#3b2a26',
-            'eyeColor': '#3f7fd8', 'eyeAuto': True}
+            'eyeColor': '#3f7fd8', 'eyeAuto': True,
+            'caption': False, 'captionText': CAPTION_TEXT, 'captionColor': '#ffffff'}
 
 
 def clean(inp, base):
@@ -102,6 +105,8 @@ def clean(inp, base):
     for k in BOOLS:
         if isinstance(inp.get(k), bool):
             out[k] = inp[k]
+    if isinstance(inp.get('captionText'), str):
+        out['captionText'] = inp['captionText'][:200]
     return out
 
 
@@ -140,7 +145,7 @@ class State:
 
     def app_info(self):
         return {'app': True, 'version': VERSION, 'camera': self.camera, 'cameras': self.cameras,
-                'vcam': self.vcam, 'pageFps': round(self.page_fps, 1), 'paused': self.paused, 'pageError': self.page_error}
+                'vcam': self.vcam, 'pageFps': round(self.page_fps, 1), 'paused': self.paused, 'pageError': self.page_error, 'pid': os.getpid()}
 
     def broadcast(self, event, data):
         msg = f'event: {event}\ndata: {json.dumps(data)}\n\n'.encode()
@@ -302,6 +307,11 @@ class Handler(BaseHTTPRequestHandler):
         if p == '/api/open-controller':
             threading.Thread(target=open_controller, daemon=True).start()
             return self.reply(204)
+        if p == '/api/restart-app':  # controller's Restart server: a fresh process takes over
+            self.reply(204)
+            RESTART[0] = True
+            S.quit.set()
+            return
         if p == '/api/quit':
             self.reply(204)
             S.quit.set()
@@ -613,6 +623,23 @@ def run_tray():
     icon.run()
 
 
+RESTART = [False]
+
+
+def relaunch_after_exit():
+    """Start a new Airbender that waits for this process to end (ports, camera and Edge freed)."""
+    me = [sys.executable] if getattr(sys, 'frozen', False) else [sys.executable, os.path.abspath(__file__)]
+    subprocess.Popen(me + ['--background', '--after', str(os.getpid())], creationflags=CREATE_NO_WINDOW,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+
+
+def wait_for_pid(pid, seconds=20):
+    h = ctypes.windll.kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+    if h:
+        ctypes.windll.kernel32.WaitForSingleObject(h, int(seconds * 1000))
+        ctypes.windll.kernel32.CloseHandle(h)
+
+
 def ask_running(path):
     try:
         urllib.request.urlopen(urllib.request.Request(BASE + path, data=b'', method='POST'), timeout=3).read()
@@ -631,7 +658,10 @@ def main():
     ap.add_argument('--no-tray', action='store_true', help='testing: run until --quit')
     ap.add_argument('--page-extra', default='', help='testing: extra effect-page parameters')
     ap.add_argument('--test-video', default='', help='testing: use this video file instead of the webcam')
+    ap.add_argument('--after', type=int, default=0, help='restart: wait for this process to exit first')
     a = ap.parse_args()
+    if a.after:
+        wait_for_pid(a.after)
     PAGE_EXTRA[0] = a.page_extra
     if a.test_video:
         TEST_VIDEO[0] = os.path.abspath(a.test_video)
@@ -641,9 +671,15 @@ def main():
         a.preview = what.startswith('preview')
         a.controller = what.startswith('controller')
 
-    try:
-        httpd = Server(('127.0.0.1', PORT), Handler)
-    except OSError:  # already running: hand over to it
+    httpd = None
+    for _ in range(20 if a.after else 1):  # after a restart the old sockets can take a moment to close
+        try:
+            httpd = Server(('127.0.0.1', PORT), Handler)
+            break
+        except OSError:
+            if a.after:
+                time.sleep(0.5)
+    if httpd is None:  # already running: hand over to it
         if a.quit:
             return 0 if ask_running('/api/quit') else 1
         if a.preview:
@@ -672,7 +708,10 @@ def main():
     S.quit.set()
     engine.join(10)
     httpd.shutdown()
-    log('Airbender stopped')
+    httpd.server_close()
+    log('Airbender stopped' + (' (restarting)' if RESTART[0] else ''))
+    if RESTART[0]:
+        relaunch_after_exit()
     return 0
 
 

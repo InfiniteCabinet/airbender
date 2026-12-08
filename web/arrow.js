@@ -1,4 +1,4 @@
-// Airbender Arrow for OBS — v1.8.0 — 2026-12-07
+// Airbender Arrow for OBS — v1.9.0 — 2026-12-08
 // Opens the webcam, tracks the face with MediaPipe Face Landmarker and paints a
 // blue arrow that runs from the back of the head, over the scalp and down the
 // forehead to a point between the brows.
@@ -43,7 +43,8 @@ let visionFiles = null, bald = null, baldReady = null; // bald effect loads the 
 // Live look/position settings. Filled from the server before anything is drawn.
 const S = { lift: 0, shift: 0, tilt: 0, width: 1, head: 1, headLength: 1, tail: 1, opacity: 0.92, glow: 1, smooth: 1, color: '#58b7ff', outline: true, mirror: false,
   bald: false, baldFill: 1, domeSize: 1, skinBrightness: 0, skinWarmth: 0, shine: 0.5, arrow: true, skinPick: false, skinColor: '#c8a090',
-  face3d: false, anime: false, animeSize: 1, animeLine: 1, animeHair: 'spiky', hairColor: '#3b2a26', eyeColor: '#3f7fd8', eyeAuto: true };
+  face3d: false, anime: false, animeSize: 1, animeLine: 1, animeHair: 'spiky', hairColor: '#3b2a26', eyeColor: '#3f7fd8', eyeAuto: true,
+  caption: false, captionText: '', captionX: 0.5, captionY: 0.93, captionSize: 1, captionColor: '#ffffff' };
 function applySettings(next) {
   const smoothChanged = next.smooth !== S.smooth;
   if (next.wazzupAt && next.wazzupAt !== S.wazzupAt && Math.abs(Date.now() - next.wazzupAt) < 8000) fx.wazzup(performance.now()); // WAZZZUP! button
@@ -377,10 +378,38 @@ function bridgeConnect() {
   bridgeWs.onclose = () => { bridgeWs = null; setTimeout(bridgeConnect, 1000); };
   bridgeWs.onerror = () => {};
 }
+// Caption line (controller: More > Caption): one line of text at captionX/captionY (0..1 of the picture),
+// captionSize 1 = 4% of the picture height; shrunk to fit the width. Drawn last, on top of everything.
+// When the browser view is mirrored by CSS, the text is pre-flipped so it still reads left to right.
+function drawCaption() {
+  if (!S.caption || !S.captionText) return;
+  const W = canvas.width, H = canvas.height;
+  let px = Math.max(8, H * 0.04 * S.captionSize);
+  ctx.save();
+  ctx.font = `700 ${px}px "Segoe UI", system-ui, sans-serif`;
+  const tw = ctx.measureText(S.captionText).width;
+  if (tw > W * 0.96) { px *= (W * 0.96) / tw; ctx.font = `700 ${px}px "Segoe UI", system-ui, sans-serif`; }
+  const pre = !opt.bridge && S.mirror;
+  let x = S.captionX * W;
+  if (pre) { ctx.translate(W, 0); ctx.scale(-1, 1); }
+  const half = Math.min(ctx.measureText(S.captionText).width / 2, W / 2);
+  x = Math.min(W - half, Math.max(half, x)); // keep the whole line on screen
+  const y = Math.min(H - px * 0.35, Math.max(px * 0.85, S.captionY * H));
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(2, px * 0.14); ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = px * 0.25;
+  ctx.strokeText(S.captionText, x, y);
+  ctx.shadowBlur = 0; ctx.fillStyle = S.captionColor || '#ffffff';
+  ctx.fillText(S.captionText, x, y);
+  ctx.restore();
+  window.__arrow.caption = { x, y, px };
+}
+
 function bridgeSend() {
   if (!bridgeWs || bridgeWs.readyState !== 1 || bridgeBusy >= 3) return; // up to 3 frames encoding at once
   if (S.face3d && glCanvas.style.display !== 'none') ctx.drawImage(glCanvas, 0, 0); // 3D head into the picture
   if (fx.busy) ctx.drawImage(fx.c, 0, 0); // effects on top
+  drawCaption(); // caption line over everything
   bridgeBusy++;
   if (performance.now() - bridgeFpsT > 5000) { bridgeFpsT = performance.now(); bridgeWs.send(JSON.stringify({ fps: +fps.toFixed(1) })); } // page speed, for the app's log
   canvas.toBlob(async (b) => {
@@ -446,7 +475,7 @@ function loop(landmarker) {
         if (opt.debug) debugEl.textContent = `${fps.toFixed(0)} fps · no face`;
       }
 
-      if (opt.bridge) bridgeSend();
+      if (opt.bridge) bridgeSend(); else drawCaption();
       frames++;
       if (t - fpsT > 1000) { fps = (frames * 1000) / (t - fpsT); frames = 0; fpsT = t; }
     }

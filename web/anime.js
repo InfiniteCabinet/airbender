@@ -1,8 +1,10 @@
-// Airbender Arrow — 2D face (ours) — v2.0.0 — 2026-12-07
+// Airbender Arrow — 2D face (ours) — v2.1.0 — 2026-12-08
 // Draws an original anime-style head over the person's head, driven by the face landmarks:
 // head turn / tilt / nod, blinks, where the eyes look, eyebrows, mouth open / smile.
 // Everything is drawn in "head units": 1 unit = the face width (cheek to cheek), origin between
 // the eyes, x to the person's right side of the picture, y down.
+
+import { faceSkinMode } from './skin.js';
 
 const P = {
   eyeL: { top: 159, bottom: 145, inner: 133, outer: 33, iris: 468 },
@@ -75,7 +77,7 @@ export class Anime {
       const c = iris.reduce((a, b) => a.map((v, k) => v + b[k] / iris.length), [0, 0, 0]);
       this.eyeSample = this.eyeSample ? this.eyeSample.map((v, k) => v + 0.3 * (c[k] - v)) : c;
     }
-    const f = avg(lms[151].x * W, lms[151].y * H, w * 0.03);
+    const f = faceSkinMode(ctx, lms, W, H); // most common colour inside the face mesh
     if (f) this.skinSample = this.skinSample ? this.skinSample.map((v, k) => v + 0.3 * (f[k] - v)) : f;
   }
 

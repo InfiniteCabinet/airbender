@@ -1,4 +1,4 @@
-// Airbender Arrow controller — v1.9.0 — 2026-12-07
+// Airbender Arrow controller — v1.10.0 — 2026-12-08
 // Sliders for the arrow's position, size and look. Every change is sent to the local server,
 // which pushes it live to every arrow window (OBS browser source and the standalone app).
 import { Component, OnDestroy, computed, signal } from '@angular/core';
@@ -9,12 +9,13 @@ type Settings = {
   face3d: boolean; anime: boolean; animeSize: number; animeLine: number; animeHair: 'spiky' | 'short' | 'bald'; hairColor: string; eyeColor: string; eyeAuto: boolean;
   model2d: Maker; model3d: Maker; fxGlow: boolean; fxWind: boolean; fxBlast: boolean; wazzupAt: number;
   bald: boolean; arrow: boolean; skinPick: boolean; skinColor: string; domeSize: number; baldFill: number; skinBrightness: number; skinWarmth: number; shine: number;
+  caption: boolean; captionText: string; captionX: number; captionY: number; captionSize: number; captionColor: string;
 };
 type Maker = 'ours' | 'fable' | 'codex' | 'grok';
 type NumKey = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings];
 type Slider = { key: NumKey; label: string; step: number; fmt: (v: number) => string; hint?: string };
 
-const TABS = ['Position', 'Size', 'Look', 'Bald', 'Face', 'More'] as const;
+const TABS = ['Position', 'Size', 'Look', 'Bald', 'Face', 'Caption', 'More'] as const;
 type Tab = (typeof TABS)[number];
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -44,6 +45,7 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
           <button class="small" (click)="appPost('/api/open-preview')" title="See what Zoom sees">Preview</button>
           <button class="small" [class.sel]="a.paused" (click)="appSet({ paused: !a.paused })" [title]="a.paused ? 'Turn the webcam back on' : 'Free the webcam; the Airbender camera shows a paused card'">{{ a.paused ? 'Resume' : 'Pause' }}</button>
           <button class="small" (click)="appSet({ restart: true })" title="Restart the webcam and effects">Restart</button>
+          <button class="small" (click)="restartServer()" title="Stop and start the whole Airbender app (server, effects and camera)">Restart server</button>
           <button class="small" [class.sel]="!!a.pageError" (click)="openDoctor()" title="Webcam busy or black? Find and close what is using it">Troubleshoot</button>
           <button class="small quit" (click)="quitApp()" title="Stop Airbender and its camera">Quit</button>
         </div>
@@ -89,6 +91,16 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
           <label class="row toggle big"><span class="name">Show the arrow</span>
             <input type="checkbox" [checked]="s()!.arrow" (change)="set('arrow', $any($event.target).checked)" /></label>
         }
+        @if (tab() === 'Caption') {
+          <label class="row toggle big"><span class="name">Show a line of text on the video</span>
+            <input type="checkbox" [checked]="s()!.caption" (change)="set('caption', $any($event.target).checked)" /></label>
+          <label class="row captext"><span class="name">Text</span>
+            <input type="text" maxlength="200" [value]="s()!.captionText" (input)="set('captionText', $any($event.target).value)" /></label>
+          <div class="row colors"><span class="name">Text colour</span>
+            @for (c of captionSwatches; track c) { <button class="swatch" [style.background]="c" [class.sel]="s()!.captionColor === c" (click)="set('captionColor', c)"></button> }
+            <input type="color" [value]="s()!.captionColor" (input)="set('captionColor', $any($event.target).value)" title="Any colour" />
+          </div>
+        }
         @for (sl of groups[tab()]; track sl.key) {
           <label class="row" (dblclick)="set(sl.key, defaults()![sl.key])" title="Double-click to reset">
             <span class="name">{{ sl.label }}</span>
@@ -116,7 +128,7 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
           <div class="row skin">
             <span class="name">Skin colour</span>
             <span class="chip" [style.background]="s()!.skinPick ? s()!.skinColor : null">{{ s()!.skinPick ? '' : 'auto' }}</span>
-            <button class="small" [class.sel]="!s()!.skinPick" (click)="set('skinPick', false)">From forehead</button>
+            <button class="small" [class.sel]="!s()!.skinPick" (click)="set('skinPick', false)" title="The most common colour on your face (eyes, brows and lips left out)">Auto: most common face colour</button>
             <button class="small" (click)="openPicker()">Pick from picture</button>
           </div>
         }
@@ -229,6 +241,8 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
     .toggle input { width: 20px; height: 20px; accent-color: #58b7ff; }
     .toggle.big { order: -1; padding: 10px 12px; background: #1b1f26; border-radius: 10px; }
     .toggle.big .name { font-weight: 600; }
+    .captext { display: flex; align-items: center; gap: 10px; }
+    .captext input { flex: 1; min-width: 0; padding: 6px 8px; background: #11141a; color: inherit; border: 1px solid #2c323c; border-radius: 6px; font: inherit; }
     .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #3a4150; cursor: pointer; }
     .swatch.sel { border-color: #fff; }
     input[type=color] { width: 36px; height: 30px; border: 0; background: none; padding: 0; cursor: pointer; }
@@ -292,7 +306,7 @@ export class App implements OnDestroy {
       { key: 'glow', label: 'Glow', step: 0.05, fmt: pct },
     ],
     Bald: [
-      { key: 'skinBrightness', label: 'Skin lighter / darker', step: 0.01, fmt: signed, hint: 'Skin colour is taken from your forehead; nudge it here' },
+      { key: 'skinBrightness', label: 'Skin lighter / darker', step: 0.01, fmt: signed, hint: 'Skin colour is the most common colour on your face; nudge it here' },
       { key: 'skinWarmth', label: 'Skin cooler / warmer', step: 0.01, fmt: signed },
       { key: 'shine', label: 'Shine', step: 0.01, fmt: pct },
       { key: 'domeSize', label: 'Head size', step: 0.01, fmt: pct },
@@ -301,6 +315,11 @@ export class App implements OnDestroy {
     Face: [
       { key: 'animeSize', label: 'Head size', step: 0.01, fmt: pct },
       { key: 'animeLine', label: 'Outline thickness', step: 0.01, fmt: pct },
+    ],
+    Caption: [
+      { key: 'captionX', label: 'Left / right', step: 0.005, fmt: pct },
+      { key: 'captionY', label: 'Up / down', step: 0.005, fmt: pct, hint: '0% = top of the picture, 100% = bottom' },
+      { key: 'captionSize', label: 'Font size', step: 0.05, fmt: pct },
     ],
     More: [
       { key: 'smooth', label: 'Steadiness', step: 0.05, fmt: pct, hint: 'Higher = less jitter, but the arrow lags a little behind fast moves' },
@@ -315,6 +334,7 @@ export class App implements OnDestroy {
 
   readonly scenes = [{ id: 'arrow', label: 'Arrow' }, { id: 'bald', label: 'Bald' }, { id: 'anime', label: '2D face' }, { id: 'face3d', label: '3D face' }] as const;
   readonly hairStyles = [{ id: 'spiky', label: 'Spiky' }, { id: 'short', label: 'Short' }, { id: 'bald', label: 'Bald + arrow' }] as const;
+  readonly captionSwatches = ['#ffffff', '#ffe14d', '#58b7ff', '#111111'];
   readonly hairSwatches = ['#3b2a26', '#111111', '#e8c15a', '#c0392b', '#3a6fd8', '#ffffff'];
   readonly scene = computed(() => { const s = this.s(); return !s ? null : s.face3d ? 'face3d' : s.anime ? 'anime' : s.bald ? 'bald' : 'arrow'; });
   readonly makers = [{ id: 'ours', label: 'Claude' }, { id: 'fable', label: 'Fable' }, { id: 'codex', label: 'Codex' }, { id: 'grok', label: 'Grok' }] as const;
@@ -357,6 +377,8 @@ export class App implements OnDestroy {
   appPost(path: string) { fetch(path, { method: 'POST' }).catch(() => this.error.set(true)); }
   appSet(body: { paused?: boolean; restart?: boolean }) { fetch('/api/app', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => this.error.set(true)); }
   setCamera(camera: string) { fetch('/api/app', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ camera }) }); }
+  // restart the whole app: the old process starts a new one and exits; the page reconnects by itself
+  restartServer() { fetch('/api/restart-app', { method: 'POST' }).catch(() => {}); this.app.set(null); }
   quitApp() { fetch('/api/quit', { method: 'POST' }).catch(() => {}); this.app.set(null); this.error.set(true); }
   readonly poseMsg = signal('');
   readonly pose = signal<{ step: number; total: number; text: string; left: number } | null>(null);

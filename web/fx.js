@@ -1,4 +1,4 @@
-// Airbender Arrow — anime effects layer — v1.0 — 2026-12-07
+// Airbender Arrow — anime effects layer — v1.1 — 2026-12-08
 // Drawn on its own canvas above every scene (arrow, bald, 2D and 3D face), placed from the face landmarks:
 // - glow ("Avatar state"): eyes and arrow light up white-blue, ramping in and out
 // - wind: air streams swirling around the head and shoulders, with little curls drifting up
@@ -141,8 +141,13 @@ export class Fx {
     const fit = Math.min(1, (rx * 1.6) / g.measureText('WAZZZUP!').width); // stay inside the oval
     g.font = font(size * fit);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineWidth = size * fit * 0.08; g.strokeStyle = '#000'; g.fillStyle = '#e8262c';
-    g.strokeText('WAZZZUP!', 0, size * fit * 0.04); g.fillText('WAZZZUP!', 0, size * fit * 0.04);
+    // high contrast after video compression: solid black letters on the white bubble, and a red
+    // comic drop shadow kept apart from the black by a white gap (red touching black smears)
+    const z = size * fit, y0 = z * 0.04, off = z * 0.07;
+    g.lineWidth = z * 0.12; g.strokeStyle = '#fff';
+    g.strokeText('WAZZZUP!', off, y0 + off); g.fillStyle = '#ff1f1f'; g.fillText('WAZZZUP!', off, y0 + off);
+    g.lineWidth = z * 0.1; g.strokeStyle = '#fff'; g.strokeText('WAZZZUP!', 0, y0);
+    g.fillStyle = '#000'; g.fillText('WAZZZUP!', 0, y0);
     g.restore();
   }
 
