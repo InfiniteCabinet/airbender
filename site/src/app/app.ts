@@ -1,4 +1,4 @@
-// Airbender download site - v1.0.0 - 2026-12-08
+// Airbender download site - v1.1.0 - 2026-12-08
 import { Component } from '@angular/core';
 
 const VERSION = '1.1.0';
@@ -21,6 +21,7 @@ const VERSION = '1.1.0';
             <b>Download for Windows</b>
             <small>Version {{ version }} · Windows 10 and 11, 64-bit · 30 MB</small>
           </a>
+          <p class="alt">Download blocked at work? Get the same installer as a <a [href]="zipFile" download>.zip file</a>. Unzip it, then run <b>Airbender-Setup-{{ version }}.exe</b>. If your company blocks installers altogether, ask IT to install it: it needs admin rights to add the camera.</p>
           <p class="fine">It's free. You can also make yourself bald, turn into a 2D or 3D avatar, add glow, wind and air-blast effects, or press WAZZZUP!</p>
         </div>
         <figure>
@@ -83,6 +84,8 @@ const VERSION = '1.1.0';
     .download b { font-size: 20px; }
     .download small { font-size: 13px; color: #0b3352; }
     .download:hover { background: #7cc6ff; }
+    .alt { margin: 12px 0 0; font-size: 14px; color: #9fb7cc; }
+    .alt a { color: #8fd0ff; }
     .fine { color: #9aa9bd; font-size: 14px; margin-top: 18px; }
     figure { margin: 0; text-align: center; }
     figure img { width: 100%; max-width: 330px; height: auto; border-radius: 14px; border: 1px solid #263243; box-shadow: 0 20px 60px #0008; }
@@ -104,4 +107,5 @@ const VERSION = '1.1.0';
 export class App {
   readonly version = VERSION;
   readonly file = `downloads/Airbender-Setup-${VERSION}.exe`;
+  readonly zipFile = `downloads/Airbender-Setup-${VERSION}.zip`;
 }

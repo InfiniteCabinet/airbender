@@ -51,3 +51,8 @@ Screenshots:
 - **Installed on this PC:** setup exit 0, and the installed exe is the same file as the build. The "Airbender" camera is registered, the `airbender://` link is registered, and all five Start menu shortcuts are there. `airbender://start` started the installed app.
 - **New watchdog:** on the first launch after an install, the effect page sometimes never connected (no error shown). Airbender now restarts the page if it hasn't connected within 30 s, and waits longer before each retry. Seen working: "did not connect in 30 s: restarting it (try 1)", then "page connected" 2 s later, then 21.9 fps.
 - The controller window title no longer shows an old version number.
+
+## Zip download for blocked networks (2026-12-08)
+- **Where:** the site now offers https://airbender-camera.netlify.app/downloads/Airbender-Setup-1.1.0.zip under the main button. It holds the same installer plus `README.txt`; `site/deploy.ps1` builds it on every deploy.
+- **Checked:** the zip downloads as `application/zip` (attachment, 30.1 MB), unzips to the same installer as the build (hash matches), and the link shows at phone and desktop sizes.
+- **Not disguised:** this is a plain zip. Networks that also scan inside zips will still catch the installer, and the camera needs admin rights, so locked-down PCs need IT to install it.
