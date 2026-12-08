@@ -67,3 +67,8 @@ See `C:\fable5\software\2026-12-airbender-arrow-obs-v1\README.md`, section "Set 
 - **3D robe** now has sloping shoulders down past the bottom of the picture, so Jeff's shirt is covered.
 - Checks: `test/render/fx2d-sheet.jpg`, `test/render/fx3d-sheet.jpg`, `test/render/studio-ours.png`, `test/render/studio2d-ours.png`; `node test/makers-test.js`: Made-by row and Avatar glow button work, 0 page errors.
 - Not yet tested on Jeff's face: tongue (needs the new pose step), air blast (needs an open-mouth pose).
+
+## v1.13: dance-off entries in, WAZZZUP! button (2026-12-07 late)
+
+- **Dance-off:** Claude, Fable and Codex each have a 2D and a 3D character; pick live in the controller's **Made by** row. Side-by-side sheet: `test/render/danceoff.jpg` (rows = makers; 2D on Jeff's recorded poses, 3D in the studio). Codex's 3D was redone after a first round with a broken arrow; Codex 3D on Jeff's 9 poses: `test/render/codex3d-poses.jpg`. Fable's own notes: 2D collar plainer than the reference, 3D shoulders bulky. Grok: still out of free usage.
+- **WAZZZUP! button** (controller, next to the effects): for ~3 s every character opens its mouth and sticks its tongue out, and a 50s-comic speech bubble (white oval, thick black border, funnel tail to the mouth, red block letters) pops in beside the head. Text stays readable when the picture is mirrored. Check: `node test/wazzup-test.js <pose.jpg> <dir>` → `test/render/wazzup-sheet.jpg`, all 6 cases (3 2D makers, 2 3D makers, mirrored) 0 page errors.
