@@ -40,8 +40,8 @@ Name: "startup"; Description: "Start Airbender when I sign in (the camera is rea
 
 [Files]
 Source: "..\app\dist\Airbender\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "camera\UnityCaptureFilter64.dll"; DestDir: "{app}\camera"; Flags: ignoreversion
-Source: "camera\UnityCaptureFilter32.dll"; DestDir: "{app}\camera"; Flags: ignoreversion
+Source: "camera\UnityCaptureFilter64.dll"; DestDir: "{app}\camera"; Flags: ignoreversion restartreplace uninsrestartdelete; Check: FilterNeedsCopy('UnityCaptureFilter64.dll')
+Source: "camera\UnityCaptureFilter32.dll"; DestDir: "{app}\camera"; Flags: ignoreversion restartreplace uninsrestartdelete; Check: FilterNeedsCopy('UnityCaptureFilter32.dll')
 Source: "camera\LICENSE-UnityCapture.txt"; DestDir: "{app}\camera"; Flags: ignoreversion
 
 [Icons]
@@ -72,6 +72,22 @@ Filename: "{sys}\regsvr32.exe"; Parameters: "/s /u ""{app}\camera\UnityCaptureFi
 Filename: "{syswow64}\regsvr32.exe"; Parameters: "/s /u ""{app}\camera\UnityCaptureFilter32.dll"""; Flags: runhidden waituntilterminated; RunOnceId: "UnregCam32"
 
 [Code]
+// Browsers and call apps load the camera filter as soon as they list cameras,
+// so on an upgrade the DLL is often in use. The filter is a pinned third-party
+// build: skip it when the same-size file is already there; otherwise the
+// restartreplace flag swaps it at the next reboot instead of failing.
+function FilterNeedsCopy(Name: String): Boolean;
+var Dest: String; Have, Ours: Int64;
+begin
+  Dest := ExpandConstant('{app}\camera\') + Name;
+  Result := True;
+  if FileExists(Dest) and FileSize64(Dest, Have) then begin
+    ExtractTemporaryFile(Name);
+    if FileSize64(ExpandConstant('{tmp}\') + Name, Ours) then
+      Result := Have <> Ours;
+  end;
+end;
+
 // Stop a running Airbender before files are replaced (upgrade).
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var Code: Integer;

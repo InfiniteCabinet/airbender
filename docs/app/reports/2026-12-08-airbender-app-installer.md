@@ -41,6 +41,7 @@
 ## Tests run
 | Check | Result |
 |---|---|
+| Upgrade while a browser is open | First try (UAC accepted) rolled back: Chrome had `UnityCaptureFilter64.dll` loaded, so the file couldn't be replaced. Fixed in `installer/airbender.iss`: the installer now skips a filter DLL that is already there at the same size, and if a different one is locked it replaces it at the next reboot. Rebuilt installer is live on the site (hash matches) |
 | First install (UAC accepted) | Setup exit 0. DirectShow lists "Airbender" (64- and 32-bit). The installed app sent frames, and they read back through `ffmpeg -f dshow -i video="Airbender"` |
 | Packaged exe (`app\dist\Airbender\Airbender.exe`) with the test clip | 27 fps. The camera read back with 16,296 arrow-blue pixels (`2026-12-08-airbender-camera-readback.png`) |
 | `test\app-ui-test.js` against the exe | All five app-bar buttons present; Troubleshoot panel; Pause card; Preview stream at 1280x720; no page errors |
@@ -50,7 +51,7 @@
 | Site at 375x667, 390x844 and 1920x1080 | No badge, no sideways scroll, images load, download link works (`site-phone.png`, `site-desktop.png`). Headers: `application/vnd.microsoft.portable-executable`, attachment |
 
 ## Parked (needs Jeff)
-- **Final reinstall and uninstall test:** the last two silent installs ended with exit 2, meaning the UAC prompt wasn't answered. The machine still has the first build installed. Run `C:\fable5\software\2026-12-airbender-arrow-obs-v1\installer\Output\Airbender-Setup-1.0.0.exe` once and click Yes. That adds the `airbender://` link and the Preview shortcut.
+- **Final reinstall and uninstall test:** the rebuilt installer's UAC prompt went unanswered twice more (exit 2). The machine still has the first build installed. Run `C:\fable5\software\2026-12-airbender-arrow-obs-v1\installer\Output\Airbender-Setup-1.0.0.exe` once and click Yes. That adds the `airbender://` link and the Preview shortcut.
 - **Code signing:** costs money. SmartScreen warns until the installer is signed. The question is on the questions page (`airbender-code-signing-2026-12-08`). Nothing was bought.
 - **Pinned-person Zoom call:** see the Zoom test above.
 
