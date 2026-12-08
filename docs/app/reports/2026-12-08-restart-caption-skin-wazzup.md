@@ -45,3 +45,9 @@ Screenshots:
 - **Settings after the test:** the test set the scene to Bald and the skin to auto, then put the caption settings back to their defaults (caption off). Jeff's tuned lift 0.5 and arrowhead length 1.81 are unchanged.
 - **Mirroring:** in the Airbender camera the caption reads normally to the other people in a call. Zoom mirrors your own self-view by default, so it looks backwards to you only. Turn off Zoom's "Mirror my video" to see it the right way round.
 - **Still parked:** the installed copy (`C:\Program Files\Airbender`) is the older build until Jeff runs the installer and clicks Yes on the admin prompt.
+
+## Repackaged as 1.1.0 (2026-12-08)
+- **Version:** 1.1.0 (`app/airbender.py`, `installer/airbender.iss`, site). The installer is `installer\Output\Airbender-Setup-1.1.0.exe`, live at https://airbender-camera.netlify.app (the downloaded file matches the local build).
+- **Installed on this PC:** setup exit 0, and the installed exe is the same file as the build. The "Airbender" camera is registered, the `airbender://` link is registered, and all five Start menu shortcuts are there. `airbender://start` started the installed app.
+- **New watchdog:** on the first launch after an install, the effect page sometimes never connected (no error shown). Airbender now restarts the page if it hasn't connected within 30 s, and waits longer before each retry. Seen working: "did not connect in 30 s: restarting it (try 1)", then "page connected" 2 s later, then 21.9 fps.
+- The controller window title no longer shows an old version number.
