@@ -55,3 +55,15 @@ See `C:\fable5\software\2026-12-airbender-arrow-obs-v1\README.md`, section "Set 
   - Clothes: a smooth gold V collar with flared tips, a gold yoke and an orange robe as wide as real shoulders. They follow the head's position and a third of its turn, but not its tilt.
 - Reference stills: 12 downloaded from the show's wiki into `test\ref\` (gitignored), plus Jeff's target picture.
 - Checked: studio sheet at all angles, and `test\render\face3d-sheet.jpg` (the model tracked on Jeff's 9 recorded poses).
+
+## v1.11 – v1.12: new 2D face, dance-off, tongue, effects (2026-12-07 night)
+
+- **2D face rebuilt** (`web/anime.js` v2.0.0) to match `test/ref/jeff-target.png`: tall round skull, round chin (no point), C-shaped ears, wide steel-blue arrow, thick brows, big eyes, nose curve, wide smile, flat cel shadow, gold V collar and orange robe over the shoulders.
+- **Dance-off**: Fable, Codex and Grok each build their own 2D (`web/models2d/<ai>.js`) and 3D (`web/models/<ai>.js`) character from `docs/models/brief.md`. The controller has a **Made by** row (Claude / Fable / Codex / Grok) under 2D face and 3D face; a button stays grey until that AI's file exists. Grok is out of its free usage (questions page `airbender-grok-limit-2026-12-07`).
+  - Compare: `python test/danceoff.py` → `test/render/danceoff.jpg`.
+  - 2D studio on Jeff's real poses: `web/studio2d.html`, `node test/studio2d-shot.js <png> <ai>` (landmarks from `test/pose-render.js` saved in `web/_test/poses/`).
+- **Tongue**: the face tracker has no tongue reading, so `web/tongue.js` checks the picture under the lower lip for tongue-pink vs cheek skin; passed to every model as `blend.tongueOut`. Our 2D and 3D faces show a tongue. A "Stick your tongue out" step was added to the pose test so it can be tuned on Jeff's own face.
+- **Effects** (`web/fx.js`, own layer above every scene, controller buttons): *Avatar glow* (the model's own eyes and arrow light up; models report where they are), *Wind* (air streams swirl around head and shoulders, curls drift up), *Air blast* (open mouth wide: rings of air).
+- **3D robe** now has sloping shoulders down past the bottom of the picture, so Jeff's shirt is covered.
+- Checks: `test/render/fx2d-sheet.jpg`, `test/render/fx3d-sheet.jpg`, `test/render/studio-ours.png`, `test/render/studio2d-ours.png`; `node test/makers-test.js`: Made-by row and Avatar glow button work, 0 page errors.
+- Not yet tested on Jeff's face: tongue (needs the new pose step), air blast (needs an open-mouth pose).
