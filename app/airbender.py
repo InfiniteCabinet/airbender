@@ -36,7 +36,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 PORT = 38877           # app web server (the OBS/dev server.js uses 10877, so both can run)
 WS_PORT = 38878        # frames from the effect page
 CAMERA_NAME = 'Airbender'
@@ -395,6 +395,7 @@ def ws_thread():
         if getattr(getattr(ws, 'request', None), 'path', '') != '/' + SESSION:
             await ws.close(1008, 'not this session')  # a stray page from another run
             return
+        PAGE_SEEN[0] = time.time()
         log('page connected')
         async for msg in ws:
             if isinstance(msg, (bytes, bytearray)):
@@ -519,6 +520,9 @@ def kill_with_me_job():
 JOB = [None]
 
 
+PAGE_SEEN = [0.0]  # when the effect page last connected its frame socket
+
+
 def engine_thread():
     edge = find_edge()
     if not edge:
@@ -526,7 +530,18 @@ def engine_thread():
         log('Edge not found')
         return
     browser = None
+    started = 0.0
+    tries = 0
     while not S.quit.is_set():
+        # watchdog: a page that never connects (webcam open hung, first-run Edge stall) is restarted,
+        # backing off 30 s, 60 s, 90 s... so a truly broken webcam is not hammered
+        if (browser is not None and not S.paused and not S.page_error and PAGE_SEEN[0] < started
+                and time.time() - started > 30 * (tries + 1)):
+            tries += 1
+            log(f'effect page did not connect in {int(time.time() - started)} s: restarting it (try {tries})')
+            S.restart_page.set()
+        if PAGE_SEEN[0] >= started:
+            tries = 0
         if S.paused:  # free the webcam while paused
             if browser is not None and browser.poll() is None:
                 browser.kill()
@@ -541,6 +556,7 @@ def engine_thread():
             S.restart_page.clear()
             latest['frame'] = None
             S.page_error = ''
+            started = time.time()
             browser = subprocess.Popen(page_args(edge), creationflags=CREATE_NO_WINDOW,
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:

@@ -1,7 +1,7 @@
 // Airbender download site - v1.0.0 - 2026-12-08
 import { Component } from '@angular/core';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 
 @Component({
   selector: 'app-root',
