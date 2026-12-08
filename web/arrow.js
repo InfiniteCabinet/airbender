@@ -151,8 +151,8 @@ function buildArrow(P) {
     [r, u] = [add(mul(r, c), mul(u, s)), add(mul(u, c), mul(r, -s))];
   }
 
-  const hw = 0.11 * w * S.width;                      // shaft half width
   const headHalf = 0.36 * w * S.head;                // arrowhead half width at its base
+  const hw = Math.min(0.11 * w * S.width, 0.8 * headHalf); // shaft half width: never wider than the head
   const sideCurve = (s) => mul(f, -(s * s) / (2 * 0.62 * w)); // forehead curves back at the sides
 
   // Scalp: circle in the face's mid-plane, passing through the hairline point.
@@ -176,7 +176,15 @@ function buildArrow(P) {
   spine.push(lerp(P.top, P.midForehead, 0.5), P.midForehead);
   // keep only forehead points that are above the arrowhead base
   const baseAlong = dot(sub(base, tip), u);
-  const shaft = spine.filter((p) => dot(sub(p, tip), u) > baseAlong + 0.01 * w || dot(sub(p, tip), f) < -0.05 * w);
+  const kept = spine.filter((p) => dot(sub(p, tip), u) > baseAlong + 0.01 * w || dot(sub(p, tip), f) < -0.05 * w);
+  // The shaft must stop at the arrowhead base ON SCREEN. A point that projects past the base line
+  // (long head, head tilted back) made the outline cross itself, and the crossing filled as a hole.
+  // Walk from the back of the head toward the tip and cut the shaft where it first reaches the base.
+  const ax = base[0] - tip[0], ay = base[1] - tip[1], al = Math.hypot(ax, ay) || 1;
+  const onAxis = (p) => ((p[0] - tip[0]) * ax + (p[1] - tip[1]) * ay) / al;
+  const stop = al + hw * 0.5;                             // keep clear of the base line by a little
+  const shaft = [];
+  for (const p of kept) { if (onAxis(p) <= stop) break; shaft.push(p); }
   shaft.push(base);
 
   const left = shaft.map((p) => add(add(p, mul(r, -hw)), sideCurve(hw)));
@@ -229,7 +237,8 @@ async function openCamera() {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const listCams = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
   const choose = (cams) => (opt.cam && cams.find((c) => c.label.toLowerCase().includes(opt.cam)))
-    || cams.find((c) => c.label && !/virtual|obs/i.test(c.label)); // never feed the OBS Virtual Camera back in
+    || cams.find((c) => c.label && !OWN_CAM.test(c.label)); // never feed a virtual camera (OBS, Airbender) back in
+  const OWN_CAM = /virtual|obs|airbender|unity video|ndi webcam|ndi video|snap camera|xsplit|manycam|droidcam source|camo|e2esoft|splitcam/i; // virtual cameras, never the default
   // Open a camera, retrying while it is still held by something that is letting go of it.
   const open = async (deviceId) => {
     for (let i = 0; ; i++) {
@@ -250,7 +259,13 @@ async function openCamera() {
       stream = await open(pick.deviceId);
     }
   }
-  console.log('Airbender Arrow camera:', stream.getVideoTracks()[0].label);
+  const label = stream.getVideoTracks()[0].label;
+  if (OWN_CAM.test(label) && !opt.cam) { stream.getTracks().forEach((t) => t.stop()); throw new Error('No webcam found.\nPlug in a webcam, then pick it in the Airbender controller.'); }
+  if (opt.bridge) { // installed app: tell it which webcams exist, for the controller's picker
+    const real = (await listCams()).map((c) => c.label).filter((l) => l && !OWN_CAM.test(l));
+    fetch('/api/cameras', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(real) }).catch(() => {});
+  }
+  console.log('Airbender Arrow camera:', label);
   video.srcObject = stream;
   await video.play();
 }
@@ -449,8 +464,16 @@ function loop(landmarker) {
   } catch (e) {
     console.error(`${e?.name}: ${e?.message}`);
     let msg = e?.message || String(e);
-    if (e?.name === 'NotReadableError') msg = 'The camera is busy.\nHide or remove the other webcam source in OBS\n(this page opens the camera itself).';
-    if (e?.name === 'NotAllowedError') msg = 'Camera permission was refused.\nStart OBS with --enable-media-stream.';
+    if (opt.bridge) { // installed app: its camera shows the problem, and the controller can pick another webcam
+      if (e?.name === 'NotReadableError') msg = 'The webcam is busy or not responding.\nClose other apps using it, or pick another webcam\nin the Airbender controller.';
+      if (e?.name === 'NotAllowedError') msg = 'Windows refused the webcam.\nSettings > Privacy > Camera: allow desktop apps.';
+      fetch('/api/page-error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: msg }) }).catch(() => {});
+      navigator.mediaDevices?.enumerateDevices().then((d) => fetch('/api/cameras', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(d.filter((c) => c.kind === 'videoinput' && c.label && !/airbender|unity video|obs virtual/i.test(c.label)).map((c) => c.label)) })).catch(() => {});
+    } else {
+      if (e?.name === 'NotReadableError') msg = 'The camera is busy.\nHide or remove the other webcam source in OBS\n(this page opens the camera itself).';
+      if (e?.name === 'NotAllowedError') msg = 'Camera permission was refused.\nStart OBS with --enable-media-stream.';
+    }
     setStatus('Airbender Arrow could not start:\n' + msg);
     window.__arrow.error = msg;
   }

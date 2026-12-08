@@ -45,7 +45,7 @@ export class Fx {
     g.save();
     g.globalCompositeOperation = 'lighter';
     // arrow: shaft from the crown, big head pointing to between the brows
-    const hw = 0.13 * (S.width || 1.3), hh = 0.36 * (S.head || 1), tip = 0.3 + 0.1 * (S.lift || 0.5), base = tip + 0.22 * (S.headLength || 1.8);
+    const hh = 0.36 * (S.head || 1), hw = Math.min(0.13 * (S.width || 1.3), 0.8 * hh), tip = 0.3 + 0.1 * (S.lift || 0.5), base = tip + 0.22 * (S.headLength || 1.8);
     const pts = an?.arrow || [[-hw, 1.45], [-hw, base], [-hh, base], [0, tip], [hh, base], [hw, base], [hw, 1.45]].map(([a, b]) => at(a, b));
     const shape = () => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); };
     g.shadowColor = `rgba(120, 220, 255, ${0.9 * k})`;

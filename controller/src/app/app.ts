@@ -1,4 +1,4 @@
-// Airbender Arrow controller — v1.8.0 — 2026-12-07
+// Airbender Arrow controller — v1.9.0 — 2026-12-07
 // Sliders for the arrow's position, size and look. Every change is sent to the local server,
 // which pushes it live to every arrow window (OBS browser source and the standalone app).
 import { Component, OnDestroy, computed, signal } from '@angular/core';
@@ -30,6 +30,30 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
       </span>
     </header>
 
+    @if (app(); as a) {
+      <section class="appbar" aria-label="Airbender camera">
+        @if (a.pageError) { <p class="vcam bad">{{ a.pageError }}</p> }
+        <p class="vcam" [class.bad]="!a.vcam.ok">{{ a.vcam.ok ? 'Camera on. In Zoom, Teams or Meet, pick the camera named “' + a.vcam.name + '”.' : a.vcam.error }}</p>
+        <label class="webcam"><span>Webcam</span>
+          <select [value]="a.camera" (change)="setCamera($any($event.target).value)">
+            <option value="">Automatic (first webcam)</option>
+            @for (c of a.cameras; track c) { <option [value]="c" [selected]="c === a.camera">{{ c }}</option> }
+          </select>
+        </label>
+        <div class="appbtns">
+          <button class="small" (click)="appPost('/api/open-preview')" title="See what Zoom sees">Preview</button>
+          <button class="small" [class.sel]="a.paused" (click)="appSet({ paused: !a.paused })" [title]="a.paused ? 'Turn the webcam back on' : 'Free the webcam; the Airbender camera shows a paused card'">{{ a.paused ? 'Resume' : 'Pause' }}</button>
+          <button class="small" (click)="appSet({ restart: true })" title="Restart the webcam and effects">Restart</button>
+          <button class="small" [class.sel]="!!a.pageError" (click)="openDoctor()" title="Webcam busy or black? Find and close what is using it">Troubleshoot</button>
+          <button class="small quit" (click)="quitApp()" title="Stop Airbender and its camera">Quit</button>
+        </div>
+      </section>
+    } @else if (wasApp() && error()) {
+      <section class="appbar" aria-label="Airbender camera">
+        <p class="vcam bad">Airbender is not running.</p>
+        <div class="appbtns"><a class="small" href="airbender://start">Start Airbender</a></div>
+      </section>
+    }
     @if (!s()) {
       <p class="loading">{{ error() ? 'Could not reach the arrow server at 127.0.0.1:10877. Start it with start-server.vbs.' : 'Loading…' }}</p>
     } @else {
@@ -112,9 +136,9 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
           </div>
         }
         @if (tab() === 'More') {
-          <div class="row skin"><span class="name">Pose test (about 2 min)</span>
+          @if (!app()) { <div class="row skin"><span class="name">Pose test (about 2 min)</span>
             <button class="small" (click)="recordPoses()">Start</button>
-          </div>
+          </div> }
           @if (poseMsg()) { <small class="posemsg">{{ poseMsg() }}</small> }
           <label class="row toggle"><span class="name">Mirror picture</span>
             <input type="checkbox" [checked]="s()!.mirror" (change)="set('mirror', $any($event.target).checked)" /></label>
@@ -127,6 +151,31 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
           <p class="say">{{ pose()!.text }}</p>
           <p class="count">{{ pose()!.left > 0 ? pose()!.left : 'Hold still…' }}</p>
           <button (click)="stopPoses()">Stop</button>
+        </div>
+      }
+      @if (doctor(); as d) {
+        <div class="picker doctor">
+          <h2>Troubleshoot the webcam</h2>
+          @if (d.loading) { <p>Loading…</p> } @else {
+            @if (d.pageError) { <p class="bad">{{ d.pageError }}</p> }
+            <h3>Apps using a camera right now</h3>
+            @for (u of d.users; track u.path) {
+              <div class="user">
+                <span><b>{{ u.name }}</b>
+                  <small>{{ u.running === 0 ? 'Not running any more, but Windows still thinks it has the camera. Use “Reset camera service” below.' : u.running < 0 ? 'Store app. Close it yourself.' : u.browser ? 'A browser tab may be using the webcam. Closing ends every window of this browser' + (u.name === 'Microsoft Edge' ? ', and Airbender restarts its own.' : '.') : '' }}</small></span>
+                @if (u.canClose) { <button class="small" (click)="closeApp(u.path)">Close</button> }
+              </div>
+            } @empty { <p>Windows lists no app using a camera.</p> }
+            <h3>Still stuck?</h3>
+            <div class="fix"><span>Restart the Windows camera service. Fixes a webcam left “busy” by an app that crashed. Windows asks for permission.</span>
+              <button class="small" (click)="resetService()">Reset camera service</button></div>
+            <div class="fix"><span>Check that Windows lets desktop apps use the camera.</span>
+              <button class="small" (click)="appPost('/api/open-privacy')">Camera privacy settings</button></div>
+            <div class="fix"><span>Unplug the webcam, wait 5 seconds, plug it back in, then press Restart.</span>
+              <button class="small" (click)="appSet({ restart: true })">Restart</button></div>
+            @if (d.msg) { <p class="ok">{{ d.msg }}</p> }
+          }
+          <button (click)="doctor.set(null)">Close</button>
         </div>
       }
       @if (picker() !== 'closed') {
@@ -193,10 +242,25 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
     .picker img { flex: 1; min-height: 0; width: 100%; object-fit: contain; cursor: crosshair; border-radius: 8px; }
     .picker button { padding: 10px; border-radius: 10px; border: 1px solid #3a4150; background: #1b1f26; color: #dde; font: inherit; cursor: pointer; }
     .posemsg { color: #8fd0ff; font-size: 13px; }
+    .doctor { overflow: auto; }
+    .doctor h2 { margin: 0; font-size: 18px; color: #8fd0ff; }
+    .doctor h3 { margin: 6px 0 0; font-size: 14px; color: #9aa3b2; }
+    .doctor .user, .doctor .fix { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 10px; background: #1b1f26; border-radius: 8px; font-size: 13px; color: #dde; }
+    .doctor .user small { display: block; color: #9aa3b2; }
+    .doctor .bad { color: #ffb3b3; }
+    .doctor .ok { color: #9be39b; }
     .posebox { justify-content: center; text-align: center; }
     .posebox .step { color: #889; }
     .posebox .say { font-size: 26px; line-height: 1.3; font-weight: 600; color: #fff; }
     .posebox .count { font-size: 64px; font-weight: 700; color: #58b7ff; margin: 10px 0; }
+    .appbar { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 10px 12px; background: #12324a; border-radius: 10px; }
+    .appbar .vcam { grid-column: 1 / -1; margin: 0; font-size: 13px; color: #cfe9ff; }
+    .appbar .vcam.bad { color: #ffb3b3; }
+    .webcam { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; font-size: 13px; color: #9aa3b2; min-width: 0; }
+    .webcam select { flex: 1; min-width: 0; padding: 6px; border-radius: 8px; border: 1px solid #3a4150; background: #1b1f26; color: #dde; font: inherit; }
+    .quit { border-color: #6a3a3a !important; }
+    .appbtns { grid-column: 1 / -1; display: flex; gap: 6px; }
+    .appbtns > * { flex: 1; text-align: center; text-decoration: none; }
     footer { display: flex; gap: 10px; }
     footer button { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid #3a4150; background: #1b1f26; color: #dde; font: inherit; cursor: pointer; }
     footer button:hover, .nudge:hover { border-color: #58b7ff; }
@@ -273,6 +337,27 @@ export class App implements OnDestroy {
     if (id === 'arrow' || id === 'bald') this.set('arrow', true);
     this.tab.set(id === 'anime' || id === 'face3d' ? 'Face' : id === 'bald' ? 'Bald' : 'Position');
   }
+  readonly app = signal<{ camera: string; cameras: string[]; paused: boolean; pageError: string; vcam: { ok: boolean; name: string; error: string } } | null>(null);
+  readonly wasApp = signal(false); // this controller belongs to the installed app: offer "Start Airbender" when it stops
+  readonly doctor = signal<{ loading: boolean; users: { name: string; path: string; running: number; browser: boolean; canClose: boolean }[]; pageError: string; msg: string } | null>(null);
+  async openDoctor(msg = '') {
+    this.doctor.set({ loading: true, users: [], pageError: '', msg });
+    try { const d = await (await fetch('/api/troubleshoot', { cache: 'no-store' })).json(); this.doctor.set({ loading: false, users: d.users, pageError: d.pageError, msg }); }
+    catch { this.doctor.set({ loading: false, users: [], pageError: 'Airbender is not running.', msg }); }
+  }
+  async closeApp(path: string) {
+    const r = await fetch('/api/close-app', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) }).then((x) => x.json()).catch(() => ({ closed: 0 }));
+    setTimeout(() => this.openDoctor(r.closed ? 'Closed. Airbender is restarting the webcam.' : 'Could not close it. Close it yourself, then press Restart.'), 1500);
+  }
+  async resetService() {
+    const r = await fetch('/api/reset-camera-service', { method: 'POST' }).then((x) => x.json()).catch(() => ({ started: false }));
+    this.doctor.update((d) => d && { ...d, msg: r.started ? 'Resetting the camera service… Airbender restarts the webcam in a few seconds.' : 'The reset was cancelled.' });
+    if (r.started) setTimeout(() => this.openDoctor('Camera service reset. If the webcam is still busy, unplug it and plug it back in.'), 10000);
+  }
+  appPost(path: string) { fetch(path, { method: 'POST' }).catch(() => this.error.set(true)); }
+  appSet(body: { paused?: boolean; restart?: boolean }) { fetch('/api/app', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => this.error.set(true)); }
+  setCamera(camera: string) { fetch('/api/app', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ camera }) }); }
+  quitApp() { fetch('/api/quit', { method: 'POST' }).catch(() => {}); this.app.set(null); this.error.set(true); }
   readonly poseMsg = signal('');
   readonly pose = signal<{ step: number; total: number; text: string; left: number } | null>(null);
   recordPoses() {
@@ -314,8 +399,9 @@ export class App implements OnDestroy {
       else this.pose.set(d);
     });
     this.es.addEventListener('reload', () => location.reload()); // new version of the controller
+    this.es.addEventListener('app', (e) => { this.app.set(JSON.parse((e as MessageEvent).data)); this.wasApp.set(true); }); // installed Airbender app only
     this.es.addEventListener('clients', (e) => this.viewers.set(JSON.parse((e as MessageEvent).data).viewers));
-    this.es.onerror = () => this.error.set(true);
+    this.es.onerror = () => { this.error.set(true); this.app.set(null); };
     this.es.onopen = () => this.error.set(false);
   }
 

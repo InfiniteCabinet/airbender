@@ -150,7 +150,7 @@ export class Anime {
     // arrow: wide shaft from the back of the crown to a big arrowhead; tip between the brows
     this.arrowPts = null;
     if (S.arrow) {
-      const hw = 0.2 * S.width, hh = 0.5 * S.head, tipY = -0.14 - 0.36 * S.lift, baseY = tipY - 0.28 * S.headLength;
+      const hh = 0.5 * S.head, hw = Math.min(0.2 * S.width, 0.8 * hh), tipY = -0.14 - 0.36 * S.lift, baseY = tipY - 0.28 * S.headLength;
       const ax = (x, y) => fx(x * (1 + 0.15 * (y + 0.3)), 0.6 + 0.4 * Math.min(1, (y + 1.4)));
       ctx.beginPath();
       ctx.moveTo(ax(-hw, -1.5), fy(-1.5, 0.4));

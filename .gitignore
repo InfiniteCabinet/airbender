@@ -13,3 +13,21 @@ settings.json
 test/*.y4m
 
 web/_test/
+test/ref/
+
+app/.venv/
+app/build/
+app/dist/
+app/__pycache__/
+installer/Output/
+standalone/_test/window/*.png
+standalone/_test/window/*.log
+test/coach/
+test/poses/
+test/render/
+test/*.log
+.claude/
+standalone/.claude/
+site/node_modules/
+site/.angular/
+site/dist/
