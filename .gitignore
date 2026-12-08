@@ -1,0 +1,6 @@
+test/node_modules/
+test/*.y4m
+test/*.png
+test/*.jpg
+test/*.log
+test/server.pid

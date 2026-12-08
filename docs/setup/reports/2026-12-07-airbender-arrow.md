@@ -1,0 +1,25 @@
+# Airbender Arrow for OBS: v1.0.0 build report (2026-12-07)
+
+**Ask (Jeff):** a blue airbender arrow on my head in live video, as an OBS plug-in.
+
+## What was built
+- `C:\fable5\software\2026-12-airbender-arrow-obs-v1\web\index.html` and `web\arrow.js`: an OBS Browser Source page. It uses MediaPipe Face Landmarker (bundled offline in `web\vendor`) to track the face and paints the arrow. The forehead part follows the real face-mesh points. The part over the top of the head follows a modelled skull curve. One Euro smoothing reduces jitter.
+- `server.js`: serves the page on http://127.0.0.1:10877. OBS refuses webcam access to pages loaded as local files.
+- `install.ps1` (already run on this PC):
+  - Adds a hidden startup item: `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Airbender Arrow server.lnk`, which runs `start-server.vbs`.
+  - Adds **OBS Studio (Airbender Arrow)** shortcuts to the Start Menu and Desktop, with `--enable-media-stream`.
+
+## Why it isn't a compiled OBS plug-in
+A native plug-in would need a C++ build with a face-tracking model. A Browser Source gives the same result inside OBS and is far quicker to tune.
+
+## Checks run
+- Chromium (Playwright) with a fake webcam playing a moving, tilting test face. The arrow was drawn on 95 of 96 frames, with no page errors.
+  ![front](2026-12-07-test-front.png) ![tilted](2026-12-07-test-tilted.png)
+- I restarted the server through `start-server.vbs` while `flashwatch.ps1` ran. No console window appeared, and the server answered with HTTP 200.
+
+## Not tested (needs Jeff)
+- Inside OBS itself, with the c922 and Jeff's face. OBS was open and running without `--enable-media-stream`, so I didn't restart it.
+- How it looks on hair and from the side. Seen from the side, the part over the top of the head is an estimate.
+
+## Setup steps for Jeff
+See `C:\fable5\software\2026-12-airbender-arrow-obs-v1\README.md`, section "Set up in OBS".

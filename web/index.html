@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- Airbender Arrow for OBS — v1.0.0 — 2026-12-07 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Airbender Arrow v1.0.0</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  video { display: none; }
+  #status {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    font: 600 32px/1.4 system-ui, "Segoe UI", sans-serif; color: #fff;
+    background: rgba(0,0,0,.7); padding: 24px 36px; border-radius: 14px;
+    text-align: center; max-width: 80vw; white-space: pre-line;
+  }
+  #status.hidden { display: none; }
+  #debug { position: fixed; left: 12px; top: 12px; font: 16px monospace; color: #0f0; text-shadow: 0 0 3px #000; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="canvas"></canvas>
+<div id="status">Loading…</div>
+<div id="debug"></div>
+<script type="module" src="./arrow.js"></script>
+</body>
+</html>
