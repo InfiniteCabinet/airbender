@@ -23,3 +23,7 @@ A native plug-in would need a C++ build with a face-tracking model. A Browser So
 
 ## Setup steps for Jeff
 See `C:\fable5\software\2026-12-airbender-arrow-obs-v1\README.md`, section "Set up in OBS".
+
+## Tasks (close-out)
+- Done: OBS add-on built (page, local server, installer), installer run, browser test passed (95/96 frames), console-flash check passed, git commit 6a22085, PROJECTS.md row added.
+- Open (Jeff): reopen OBS from the "OBS Studio (Airbender Arrow)" shortcut, hide the normal webcam source, add the Browser Source as in README.md, and check the look on camera.
