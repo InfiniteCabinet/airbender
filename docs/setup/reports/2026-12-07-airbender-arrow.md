@@ -27,3 +27,9 @@ See `C:\fable5\software\2026-12-airbender-arrow-obs-v1\README.md`, section "Set 
 ## Tasks (close-out)
 - Done: OBS add-on built (page, local server, installer), installer run, browser test passed (95/96 frames), console-flash check passed, git commit 6a22085, PROJECTS.md row added.
 - Open (Jeff): reopen OBS from the "OBS Studio (Airbender Arrow)" shortcut, hide the normal webcam source, add the Browser Source as in README.md, and check the look on camera.
+
+## v1.8 — 2026-12-07 19:30
+
+- **No OBS needed.** "Airbender Arrow Camera (no OBS)" now runs `standalone\bridge_cam.py`: a hidden Edge window runs the same page as OBS, and its frames go to the virtual camera "OBS Virtual Camera" (OBS's driver; OBS itself stays closed). Pick that camera in Zoom/Teams. About 15–20 fps on the C922 at 1280x720. `airbender_cam.py` (Python drawing) is the fallback.
+- **Pose test coach drawn in the video:** instruction, countdown, a face wireframe coloured red→yellow→green by how close the pose is, animated 3D arrows (turn, nod, tilt, lean-in/back outline, eye/brow/mouth arrows). The picture is always mirrored during the test. The "straight" pose is the calibration. Code: `web\coach.js`; check: `test\coach-test.js` (screenshots in `test\coach\`).
+- Commit `ac7076f`.
