@@ -148,6 +148,7 @@ export class Anime {
     ctx.save(); head(); ctx.clip();
     ctx.save(); ctx.translate(-0.07, -0.05); head(); ctx.fillStyle = skin; ctx.fill(); ctx.restore();
     // arrow: wide shaft from the back of the crown to a big arrowhead; tip between the brows
+    this.arrowPts = null;
     if (S.arrow) {
       const hw = 0.2 * S.width, hh = 0.5 * S.head, tipY = -0.14 - 0.36 * S.lift, baseY = tipY - 0.28 * S.headLength;
       const ax = (x, y) => fx(x * (1 + 0.15 * (y + 0.3)), 0.6 + 0.4 * Math.min(1, (y + 1.4)));
@@ -159,6 +160,7 @@ export class Anime {
       ctx.lineTo(ax(hw, baseY), fy(baseY, 0.6)); ctx.lineTo(ax(hw, -1.5), fy(-1.5, 0.4));
       ctx.closePath();
       ctx.fillStyle = steel(S.color); ctx.fill();
+      this.arrowPts = [[ax(-hw, -1.3), fy(-1.3, 0.4)], [ax(-hw, baseY), fy(baseY, 0.6)], [ax(-hh, baseY), fy(baseY, 0.6)], [ax(0, tipY), fy(tipY)], [ax(hh, baseY), fy(baseY, 0.6)], [ax(hw, baseY), fy(baseY, 0.6)], [ax(hw, -1.3), fy(-1.3, 0.4)]];
     }
     ctx.restore();
     head(); ctx.lineWidth = lw * 2.2; ctx.stroke(); ctx.lineWidth = lw * 1.6;
@@ -192,6 +194,9 @@ export class Anime {
 
     // ---- mouth ----
     this.mouth(ctx, fx(0, 1.1), fy(0.6, 1.1), s, ink, lw, tongue);
+    // screen positions of the eyes and the arrow, for the effects layer (Avatar-state glow)
+    const cr = Math.cos(s.roll), sr = Math.sin(s.roll), M = (x, y) => [s.x + (x * cr - y * sr) * u, s.y + (x * sr + y * cr) * u];
+    this.anchors = { eyes: [-1, 1].map((sd) => { const [x, y] = M(fx(sd * 0.38), fy(0)); return { x, y, r: 0.2 * u }; }), arrow: this.arrowPts ? this.arrowPts.map(([x, y]) => M(x, y)) : null };
     ctx.restore();
     ctx.restore();
   }

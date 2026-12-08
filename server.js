@@ -40,7 +40,7 @@ const NUMBERS = {
   animeLine: [1, 0.3, 2.5],     // anime outline thickness
 };
 const DEFAULTS = { ...Object.fromEntries(Object.entries(NUMBERS).map(([k, v]) => [k, v[0]])), color: '#58b7ff', outline: true, mirror: false, bald: true, arrow: true, skinPick: false, skinColor: '#c8a090',
-  face3d: false, model3d: 'ours', model2d: 'ours', anime: false, animeHair: 'spiky', hairColor: '#3b2a26', eyeColor: '#3f7fd8', eyeAuto: true };
+  face3d: false, model3d: 'ours', model2d: 'ours', fxGlow: false, fxWind: false, fxBlast: false, anime: false, animeHair: 'spiky', hairColor: '#3b2a26', eyeColor: '#3f7fd8', eyeAuto: true };
 
 function clean(input, base) {
   const out = { ...base };
@@ -50,7 +50,7 @@ function clean(input, base) {
   if (['spiky', 'short', 'bald'].includes(input.animeHair)) out.animeHair = input.animeHair;
   for (const k of ['model3d', 'model2d']) if (['ours', 'fable', 'codex', 'grok'].includes(input[k])) out[k] = input[k];
   for (const k of ['color', 'skinColor', 'hairColor', 'eyeColor']) if (typeof input[k] === 'string' && /^#?[0-9a-f]{6}$/i.test(input[k])) out[k] = '#' + input[k].replace('#', '').toLowerCase();
-  for (const k of ['outline', 'mirror', 'bald', 'arrow', 'skinPick', 'anime', 'eyeAuto', 'face3d']) if (typeof input[k] === 'boolean') out[k] = input[k];
+  for (const k of ['outline', 'mirror', 'bald', 'arrow', 'skinPick', 'anime', 'eyeAuto', 'face3d', 'fxGlow', 'fxWind', 'fxBlast']) if (typeof input[k] === 'boolean') out[k] = input[k];
   return out;
 }
 

@@ -134,9 +134,14 @@ export class Face3D {
     const at = (x, y, out = 0) => new THREE.Vector3(x, y, surf(probe, x, y) + out);
     const head = outlined(new THREE.Mesh(headGeo, skin));
     this.root.add(head);
+    this.glowDecal = null;
     if (S.animeHair === 'bald') { // the airbender look always carries the arrow (flat colour, no shading)
-      const decal = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ map: arrowTexture(S), transparent: true, depthWrite: false }));
+      const tex = arrowTexture(S);
+      const decal = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
       decal.scale.setScalar(1.003); head.add(decal);
+      // "Avatar state": the same arrow again, added on top as light (setGlow)
+      this.glowDecal = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ map: tex, color: 0xd8f4ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      this.glowDecal.scale.setScalar(1.006); head.add(this.glowDecal);
     }
     // ears: big flaps turned forward, brow to nose level, with an inner bowl and a "C" ridge
     for (const sx of [-1, 1]) {
@@ -194,9 +199,10 @@ export class Face3D {
       const gold = toon('#deab4f'), goldIn = toon('#9f6c14', THREE.BackSide), robe = toon('#b04a1c');
       const neck = outlined(new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.25, 0.55, 24), shadowSkin));
       neck.position.set(0, 0.32, -0.05); this.body.add(neck);
-      const torso = outlined(new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), robe));
-      torso.scale.set(1.55, 0.62, 0.5); // as wide as real shoulders so the shirt is covered
-      torso.position.set(0, -0.52, -0.08); this.body.add(torso);
+      // robe: sloping shoulders, then straight down past the bottom of the picture, so Jeff's shirt is covered
+      const prof = [[0, 0.12], [0.32, 0.1], [0.7, 0.0], [1.25, -0.2], [1.68, -0.48], [1.9, -0.9], [1.98, -1.6], [2.0, -3.4]].reverse().map(([r, y]) => new THREE.Vector2(r, y));
+      const torso = outlined(new THREE.Mesh(new THREE.LatheGeometry(prof, 48), robe));
+      torso.scale.set(1, 1, 0.34); torso.position.set(0, -0.08, -0.22); this.body.add(torso);
       for (const sx of [-1, 1]) { // robe folds from the V down and out
         const fold = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.012, 6, 20, 0.7), new THREE.MeshBasicMaterial({ color: 0x9c3d1f }));
         fold.position.set(sx * 0.45, -0.2, 0.44); fold.rotation.z = sx > 0 ? Math.PI * 0.75 : Math.PI * 0.05; this.body.add(fold);
@@ -286,7 +292,18 @@ export class Face3D {
     this.applyPose();
     this.expressions(blend);
     this.renderer.render(this.scene, this.camera);
+    this.anchors = this.screenAnchors(W, H);
   }
+
+  // where the eyes are on screen, for the effects layer (glow); the arrow glows inside the model (setGlow)
+  screenAnchors(W, H) {
+    if (!this.eyes?.length) return null;
+    const v = new THREE.Vector3();
+    const pts = this.eyes.map((e) => { e.iris.getWorldPosition(v).project(this.camera); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; });
+    const r = pts.length > 1 ? Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]) * 0.32 : 20;
+    return { eyes: pts.map(([x, y]) => ({ x, y, r })), arrow: null, arrowDone: !!this.glowDecal };
+  }
+  setGlow(v) { if (this.glowDecal) this.glowDecal.material.opacity = v * 1.1; }
 
   applyPose() {
     this.root.position.copy(this.pose.center);
@@ -315,7 +332,7 @@ export class Face3D {
       const browDown = e.sx < 0 ? b('browDownRight') : b('browDownLeft');
       e.brow.position.y = e.by + 0.1 + browUp * 0.06 - browDown * 0.03;
     }
-    this.mouthShape(b('jawOpen'), (b('mouthSmileLeft') + b('mouthSmileRight')) / 2, b('mouthPucker'), b('mouthFunnel'));
+    this.mouthShape(b('jawOpen'), (b('mouthSmileLeft') + b('mouthSmileRight')) / 2, b('mouthPucker'), b('mouthFunnel'), b('tongueOut'));
   }
 
   // Model studio: the character on its own at a set angle (no camera, no tracking).
@@ -333,12 +350,12 @@ export class Face3D {
     this.renderer.render(this.scene, this.camera);
   }
 
-  mouthShape(jaw, smile, pucker, funnel) {
+  mouthShape(jaw, smile, pucker, funnel, tongue = 0) {
     const old = this.mouth.children.slice(); this.mouth.clear();
     for (const o of old) o.geometry.dispose();
     const w = clamp(0.17 + smile * 0.05 - pucker * 0.07, 0.05, 0.23);
     const lift = 0.03 + smile * 0.035;
-    const h = clamp(jaw * 0.2 + funnel * 0.05, 0, 0.18);
+    const h = Math.max(clamp(jaw * 0.2 + funnel * 0.05, 0, 0.18), tongue > 0.1 ? 0.06 : 0);
     const zb = (x) => -x * x / 1.1; // follow the head's curve
     const tube = (a, c, b, r) => new THREE.Mesh(new THREE.TubeGeometry(
       new THREE.QuadraticBezierCurve3(new THREE.Vector3(...a), new THREE.Vector3(...c), new THREE.Vector3(...b)), 20, r, 6), this.mouthLine);
@@ -362,6 +379,14 @@ export class Face3D {
     edge.moveTo(-w * 1.05, lift + 0.006); edge.quadraticCurveTo(0, 0.02, w * 1.05, lift + 0.006);
     edge.quadraticCurveTo(0, 0.004, -w * 1.05, lift + 0.006);
     const e = bend(new THREE.Mesh(new THREE.ShapeGeometry(edge, 16), this.mouthLine)); e.position.z = 0.003; this.mouth.add(e);
+    if (tongue > 0.1) { // tongue out: a rounded pink tongue hanging over the lower lip, toward the camera
+      const tg = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), this.tongue);
+      const len = 0.05 + tongue * 0.09;
+      tg.scale.set(0.075, len, 0.045); tg.position.set(0, -h * 0.7 - len * 0.55, 0.035 + tongue * 0.03); tg.rotation.x = -0.5;
+      this.mouth.add(tg);
+      const groove = tube([0, -h * 0.6, 0.08 + tongue * 0.02], [0, -h * 0.7 - len * 0.5, 0.09 + tongue * 0.03], [0, -h * 0.7 - len * 0.9, 0.07 + tongue * 0.03], 0.004);
+      this.mouth.add(groove);
+    }
   }
 
   clear() { this.renderer.clear(); }

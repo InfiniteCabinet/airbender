@@ -7,7 +7,7 @@
 <title>Airbender Arrow v1.7.0</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-  canvas, #gl { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  canvas, #gl, #fx { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   video { display: none; }
   #status {
     position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
@@ -23,6 +23,7 @@
 <video id="video" playsinline muted></video>
 <canvas id="canvas"></canvas>
 <canvas id="gl" style="display:none"></canvas>
+<canvas id="fx"></canvas>
 <div id="status">Loading…</div>
 <div id="debug"></div>
 <script type="module" src="./arrow.js"></script>

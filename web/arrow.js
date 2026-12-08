@@ -15,6 +15,7 @@ import { Bald } from './bald.js';
 import { Anime } from './anime.js';
 import { Coach } from './coach.js';
 import { Tongue } from './tongue.js';
+import { Fx } from './fx.js';
 const coach = (window.__coach = new Coach()); // guided pose test: instructions, wireframe and 3D arrows drawn in the video
 const anime = new Anime();
 const tongue = new Tongue();
@@ -47,7 +48,7 @@ function applySettings(next) {
   const smoothChanged = next.smooth !== S.smooth;
   Object.assign(S, next);
   canvas.style.transform = S.mirror ? 'scaleX(-1)' : ''; // mirror the whole picture
-  glCanvas.style.transform = canvas.style.transform;
+  glCanvas.style.transform = fx.c.style.transform = canvas.style.transform;
   glCanvas.style.display = S.face3d ? 'block' : 'none';
   // 3D model: ours (face3d.js) or one built by another AI (models/<name>.js); a new pick swaps the model
   const want = S.face3d ? S.model3d || 'ours' : null;
@@ -83,6 +84,7 @@ function sendSnapshot() {
 const video = document.getElementById('video');
 const canvas = document.getElementById('canvas');
 const glCanvas = document.getElementById('gl');
+const fx = new Fx(document.getElementById('fx')); // glow / wind / air blast, above every scene
 const ctx = canvas.getContext('2d');
 const statusEl = document.getElementById('status');
 const debugEl = document.getElementById('debug');
@@ -362,6 +364,7 @@ function bridgeConnect() {
 function bridgeSend() {
   if (!bridgeWs || bridgeWs.readyState !== 1 || bridgeBusy >= 3) return; // up to 3 frames encoding at once
   if (S.face3d && glCanvas.style.display !== 'none') ctx.drawImage(glCanvas, 0, 0); // 3D head into the picture
+  if (fx.busy) ctx.drawImage(fx.c, 0, 0); // effects on top
   bridgeBusy++;
   if (performance.now() - bridgeFpsT > 5000) { bridgeFpsT = performance.now(); bridgeWs.send(JSON.stringify({ fps: +fps.toFixed(1) })); } // page speed, for the app's log
   canvas.toBlob(async (b) => {
@@ -390,9 +393,10 @@ function loop(landmarker) {
       const coaching = coach.active;
       glCanvas.style.display = S.face3d && !coaching ? 'block' : 'none';
       const flip = S.mirror || coaching ? 'scaleX(-1)' : ''; // pose test is always mirrored, like a mirror
-      if (!opt.bridge && canvas.style.transform !== flip) canvas.style.transform = glCanvas.style.transform = flip;
+      if (!opt.bridge && canvas.style.transform !== flip) canvas.style.transform = glCanvas.style.transform = fx.c.style.transform = flip;
       if (coaching) {
         coach.draw(ctx, lms, lastBlend, canvas.width, canvas.height, true); // plain picture + coach during the pose test
+        fx.draw(null, canvas.width, canvas.height, S, t, null);
         if (lms) { lastFace = t; window.__arrow.faces++; }
       } else if (lms) {
         if (t - lastFace > 500) { resetFilters(); bald?.reset(); anime.reset(); anime2d.reset?.(); } // face came back: don't glide from the old spot
@@ -415,8 +419,12 @@ function loop(landmarker) {
         lastFace = t;
         const a = buildArrow(smoothed(lms, canvas.width, canvas.height, t));
         if (a && S.arrow && !S.anime && !S.face3d) { drawArrow(a); window.__arrow.faces++; window.__arrow.lastOutline = a.outline; }
+        const model = S.anime ? anime2d : S.face3d ? face3d : null;
+        model?.setGlow?.(fx.glow);
+        fx.draw(lms, canvas.width, canvas.height, S, t, lastBlend, model?.anchors);
         if (opt.debug) drawDebug(lms, fps);
       } else {
+        fx.draw(null, canvas.width, canvas.height, S, t, null);
         if (face3d && S.face3d) face3d.clear(); // no face: don't leave a frozen 3D head behind
         if (opt.debug) debugEl.textContent = `${fps.toFixed(0)} fps · no face`;
       }
