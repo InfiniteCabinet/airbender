@@ -4,3 +4,11 @@ test/*.png
 test/*.jpg
 test/*.log
 test/server.pid
+standalone/.venv/
+standalone/__pycache__/
+standalone/*.log
+controller/node_modules/
+controller/.angular/
+settings.json
+test/*.y4m
+

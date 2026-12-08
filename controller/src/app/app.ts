@@ -1,0 +1,277 @@
+// Airbender Arrow controller — v1.5.0 — 2026-12-07
+// Sliders for the arrow's position, size and look. Every change is sent to the local server,
+// which pushes it live to every arrow window (OBS browser source and the standalone app).
+import { Component, OnDestroy, signal } from '@angular/core';
+
+type Settings = {
+  lift: number; shift: number; tilt: number; width: number; head: number; headLength: number; tail: number;
+  opacity: number; glow: number; smooth: number; color: string; outline: boolean; mirror: boolean;
+  bald: boolean; arrow: boolean; skinPick: boolean; skinColor: string; domeSize: number; baldFill: number; skinBrightness: number; skinWarmth: number; shine: number;
+};
+type NumKey = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings];
+type Slider = { key: NumKey; label: string; step: number; fmt: (v: number) => string; hint?: string };
+
+const TABS = ['Position', 'Size', 'Look', 'Bald', 'Tracking'] as const;
+type Tab = (typeof TABS)[number];
+
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
+
+@Component({
+  selector: 'app-root',
+  template: `
+    <header>
+      <h1>Airbender Arrow</h1>
+      <span class="live" [class.on]="viewers() > 0" [class.err]="error()">
+        {{ error() ? 'Server not running' : viewers() > 0 ? 'Live in ' + viewers() + (viewers() === 1 ? ' window' : ' windows') : 'No arrow window open' }}
+      </span>
+    </header>
+
+    @if (!s()) {
+      <p class="loading">{{ error() ? 'Could not reach the arrow server at 127.0.0.1:10877. Start it with start-server.vbs.' : 'Loading…' }}</p>
+    } @else {
+      <nav>
+        @for (t of tabs; track t) {
+          <button [class.sel]="tab() === t" (click)="tab.set(t)">{{ t }}</button>
+        }
+      </nav>
+
+      <main>
+        @if (tab() === 'Position') {
+          <label class="row toggle big"><span class="name">Show the arrow</span>
+            <input type="checkbox" [checked]="s()!.arrow" (change)="set('arrow', $any($event.target).checked)" /></label>
+        }
+        @for (sl of groups[tab()]; track sl.key) {
+          <label class="row" (dblclick)="set(sl.key, defaults()![sl.key])" title="Double-click to reset">
+            <span class="name">{{ sl.label }}</span>
+            <span class="val">{{ sl.fmt(s()![sl.key]) }}</span>
+            <button class="nudge" (click)="nudge(sl, -1); $event.preventDefault()" aria-label="less">−</button>
+            <input type="range" [min]="ranges()![sl.key][1]" [max]="ranges()![sl.key][2]" [step]="sl.step"
+                   [value]="s()![sl.key]" (input)="set(sl.key, +$any($event.target).value)" />
+            <button class="nudge" (click)="nudge(sl, 1); $event.preventDefault()" aria-label="more">+</button>
+            @if (sl.hint) { <small>{{ sl.hint }}</small> }
+          </label>
+        }
+
+        @if (tab() === 'Look') {
+          <div class="row colors">
+            <span class="name">Colour</span>
+            @for (c of swatches; track c.hex) {
+              <button class="swatch" [style.background]="c.hex" [class.sel]="s()!.color === c.hex" [title]="c.name" (click)="set('color', c.hex)"></button>
+            }
+            <input type="color" [value]="s()!.color" (input)="set('color', $any($event.target).value)" title="Any colour" />
+          </div>
+          <label class="row toggle"><span class="name">Dark edge line</span>
+            <input type="checkbox" [checked]="s()!.outline" (change)="set('outline', $any($event.target).checked)" /></label>
+        }
+        @if (tab() === 'Bald') {
+          <label class="row toggle big"><span class="name">Make me bald</span>
+            <input type="checkbox" [checked]="s()!.bald" (change)="set('bald', $any($event.target).checked)" /></label>
+          <div class="row skin">
+            <span class="name">Skin colour</span>
+            <span class="chip" [style.background]="s()!.skinPick ? s()!.skinColor : null">{{ s()!.skinPick ? '' : 'auto' }}</span>
+            <button class="small" [class.sel]="!s()!.skinPick" (click)="set('skinPick', false)">From forehead</button>
+            <button class="small" (click)="openPicker()">Pick from picture</button>
+          </div>
+        }
+        @if (tab() === 'Tracking') {
+          <label class="row toggle"><span class="name">Mirror picture</span>
+            <input type="checkbox" [checked]="s()!.mirror" (change)="set('mirror', $any($event.target).checked)" /></label>
+        }
+      </main>
+
+      @if (picker() !== 'closed') {
+        <div class="picker">
+          <p>{{ picker() === 'waiting' ? 'Getting a picture from the camera…' : picker() === 'failed' ? 'No picture came back. Is the OBS or standalone camera running?' : 'Click on your forehead (or any skin) to use that colour.' }}</p>
+          @if (picker() === 'ready') {
+            <img #snap [src]="snapUrl()" (click)="pick($event, snap)" crossorigin="anonymous" alt="Camera picture" />
+          }
+          <button (click)="picker.set('closed')">Cancel</button>
+        </div>
+      }
+
+      <footer>
+        <button (click)="resetTab()">Reset {{ tab() }}</button>
+        <button (click)="resetAll()">Reset all</button>
+      </footer>
+    }
+  `,
+  styles: [`
+    :host { display: flex; flex-direction: column; height: 100dvh; padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom)); box-sizing: border-box; gap: 12px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    h1 { font-size: 18px; margin: 0; color: #8fd0ff; letter-spacing: .02em; }
+    .live { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: #2a2f38; color: #aab; }
+    .live.on { background: #12324a; color: #8fd0ff; }
+    .live.err { background: #4a1d1d; color: #ffb3b3; }
+    .loading { margin: auto; color: #aab; text-align: center; }
+    nav { display: flex; background: #1b1f26; border-radius: 10px; padding: 3px; }
+    nav button { flex: 1; padding: 8px 0; border: 0; border-radius: 8px; background: none; color: #aab; font: inherit; font-size: 14px; cursor: pointer; }
+    nav button.sel { background: #2f8fff; color: #fff; }
+    main { flex: 1; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+    .row { display: grid; grid-template-columns: 28px 1fr 28px; grid-template-areas: "name name val" "minus range plus" "hint hint hint"; align-items: center; gap: 4px 8px; }
+    .row .name { grid-area: name; font-size: 14px; color: #dde; }
+    .row .val { grid-area: val; font-size: 13px; color: #8fd0ff; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .row input[type=range] { grid-area: range; width: 100%; accent-color: #58b7ff; }
+    .row small { grid-area: hint; color: #889; font-size: 12px; }
+    .nudge { width: 28px; height: 28px; border-radius: 50%; border: 1px solid #3a4150; background: #1b1f26; color: #dde; font-size: 16px; line-height: 1; cursor: pointer; }
+    .nudge:first-of-type { grid-area: minus; }
+    .nudge:last-of-type { grid-area: plus; }
+    .toggle, .colors { display: flex; align-items: center; gap: 10px; }
+    .toggle .name, .colors .name { flex: 1; }
+    .toggle input { width: 20px; height: 20px; accent-color: #58b7ff; }
+    .toggle.big { order: -1; padding: 10px 12px; background: #1b1f26; border-radius: 10px; }
+    .toggle.big .name { font-weight: 600; }
+    .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #3a4150; cursor: pointer; }
+    .swatch.sel { border-color: #fff; }
+    input[type=color] { width: 36px; height: 30px; border: 0; background: none; padding: 0; cursor: pointer; }
+    .skin { display: flex; align-items: center; gap: 8px; }
+    .skin .name { flex: 1; }
+    .chip { width: 44px; height: 26px; border-radius: 6px; border: 1px solid #3a4150; font-size: 11px; color: #889; display: grid; place-items: center; }
+    .small { padding: 6px 8px; border-radius: 8px; border: 1px solid #3a4150; background: #1b1f26; color: #dde; font: inherit; font-size: 12px; cursor: pointer; }
+    .small.sel { border-color: #58b7ff; color: #8fd0ff; }
+    .picker { position: fixed; inset: 0; background: #12151b; display: flex; flex-direction: column; gap: 10px; padding: 16px; z-index: 5; }
+    .picker p { margin: 0; color: #dde; }
+    .picker img { flex: 1; min-height: 0; width: 100%; object-fit: contain; cursor: crosshair; border-radius: 8px; }
+    .picker button { padding: 10px; border-radius: 10px; border: 1px solid #3a4150; background: #1b1f26; color: #dde; font: inherit; cursor: pointer; }
+    footer { display: flex; gap: 10px; }
+    footer button { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid #3a4150; background: #1b1f26; color: #dde; font: inherit; cursor: pointer; }
+    footer button:hover, .nudge:hover { border-color: #58b7ff; }
+  `],
+})
+export class App implements OnDestroy {
+  readonly tabs = TABS;
+  readonly tab = signal<Tab>('Position');
+  readonly s = signal<Settings | null>(null);
+  readonly defaults = signal<Settings | null>(null);
+  readonly ranges = signal<Record<NumKey, [number, number, number]> | null>(null);
+  readonly viewers = signal(0);
+  readonly error = signal(false);
+
+  readonly groups: Record<Tab, Slider[]> = {
+    Position: [
+      { key: 'lift', label: 'Up / down', step: 0.01, fmt: signed, hint: 'Moves the arrow tip up or down the forehead' },
+      { key: 'shift', label: 'Left / right', step: 0.005, fmt: signed },
+      { key: 'tilt', label: 'Tilt', step: 1, fmt: (v) => `${v > 0 ? '+' : ''}${v}°` },
+    ],
+    Size: [
+      { key: 'width', label: 'Shaft width', step: 0.01, fmt: pct },
+      { key: 'head', label: 'Arrowhead width', step: 0.01, fmt: pct },
+      { key: 'headLength', label: 'Arrowhead length', step: 0.01, fmt: pct },
+      { key: 'tail', label: 'Length over the head', step: 0.01, fmt: pct },
+    ],
+    Look: [
+      { key: 'opacity', label: 'Opacity', step: 0.01, fmt: pct },
+      { key: 'glow', label: 'Glow', step: 0.05, fmt: pct },
+    ],
+    Bald: [
+      { key: 'skinBrightness', label: 'Skin lighter / darker', step: 0.01, fmt: signed, hint: 'Skin colour is taken from your forehead; nudge it here' },
+      { key: 'skinWarmth', label: 'Skin cooler / warmer', step: 0.01, fmt: signed },
+      { key: 'shine', label: 'Shine', step: 0.01, fmt: pct },
+      { key: 'domeSize', label: 'Head size', step: 0.01, fmt: pct },
+      { key: 'baldFill', label: 'Hide stray hair at the edges', step: 0.01, fmt: pct },
+    ],
+    Tracking: [
+      { key: 'smooth', label: 'Steadiness', step: 0.05, fmt: pct, hint: 'Higher = less jitter, but the arrow lags a little behind fast moves' },
+    ],
+  };
+  readonly swatches = [
+    { name: 'Airbender blue', hex: '#58b7ff' },
+    { name: 'Deep blue', hex: '#2f7fff' },
+    { name: 'Sky', hex: '#8fd8ff' },
+    { name: 'Teal', hex: '#2fd0c8' },
+  ];
+
+  readonly picker = signal<'closed' | 'waiting' | 'ready' | 'failed'>('closed');
+  readonly snapUrl = signal('');
+  private pickTimer?: ReturnType<typeof setTimeout>;
+
+  private es?: EventSource;
+  private pending: Partial<Settings> = {};
+  private sendQueued = false;
+  private lastLocal = 0;
+
+  constructor() {
+    fetch('/api/settings', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => { this.defaults.set(d.defaults); this.ranges.set(d.ranges); this.s.set(d.settings); this.listen(); })
+      .catch(() => this.error.set(true));
+  }
+
+  private listen() {
+    this.es = new EventSource('/api/events?role=controller');
+    // ignore the server's echo while the user is adjusting, or late echoes snap the slider back
+    this.es.addEventListener('settings', (e) => { if (!this.sendQueued && Date.now() - this.lastLocal > 1500) this.s.set(JSON.parse((e as MessageEvent).data)); });
+    this.es.addEventListener('snapshot', (e) => {
+      if (this.picker() !== 'waiting') return;
+      clearTimeout(this.pickTimer);
+      this.snapUrl.set('/api/snapshot?at=' + JSON.parse((e as MessageEvent).data).at);
+      this.picker.set('ready');
+    });
+    this.es.addEventListener('reload', () => location.reload()); // new version of the controller
+    this.es.addEventListener('clients', (e) => this.viewers.set(JSON.parse((e as MessageEvent).data).viewers));
+    this.es.onerror = () => this.error.set(true);
+    this.es.onopen = () => this.error.set(false);
+  }
+
+  set<K extends keyof Settings>(key: K, value: Settings[K]) {
+    this.lastLocal = Date.now();
+    this.s.update((s) => (s ? { ...s, [key]: value } : s));
+    this.pending[key] = value;
+    if (this.sendQueued) return;
+    this.sendQueued = true;
+    requestAnimationFrame(() => this.flush()); // at most one request per frame while dragging
+  }
+
+  private async flush() {
+    const body = this.pending; this.pending = {};
+    try { await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+    catch { this.error.set(true); }
+    this.sendQueued = false;
+    if (Object.keys(this.pending).length) { this.sendQueued = true; requestAnimationFrame(() => this.flush()); }
+  }
+
+  openPicker() {
+    this.picker.set('waiting');
+    fetch('/api/snapshot?request=1', { method: 'POST' }).catch(() => this.picker.set('failed'));
+    this.pickTimer = setTimeout(() => this.picker() === 'waiting' && this.picker.set('failed'), 5000);
+  }
+
+  // average a small square around the clicked point of the full-size picture
+  pick(ev: MouseEvent, img: HTMLImageElement) {
+    const r = img.getBoundingClientRect();
+    const scale = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
+    const ox = (r.width - img.naturalWidth * scale) / 2, oy = (r.height - img.naturalHeight * scale) / 2;
+    const x = Math.round((ev.clientX - r.left - ox) / scale), y = Math.round((ev.clientY - r.top - oy) / scale);
+    if (x < 0 || y < 0 || x >= img.naturalWidth || y >= img.naturalHeight) return;
+    const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight });
+    const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
+    const k = 4, d = g.getImageData(Math.max(0, x - k), Math.max(0, y - k), 2 * k + 1, 2 * k + 1).data;
+    let R = 0, G = 0, B = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) { R += d[i]; G += d[i + 1]; B += d[i + 2]; n++; }
+    const hex = '#' + [R, G, B].map((v) => Math.round(v / n).toString(16).padStart(2, '0')).join('');
+    this.set('skinColor', hex); this.set('skinPick', true);
+    this.picker.set('closed');
+  }
+
+  nudge(sl: Slider, dir: number) {
+    const [, lo, hi] = this.ranges()![sl.key];
+    const v = Math.min(hi, Math.max(lo, +(this.s()![sl.key] + dir * sl.step * 2).toFixed(4)));
+    this.set(sl.key, v);
+  }
+
+  resetTab() {
+    const d = this.defaults()!;
+    for (const sl of this.groups[this.tab()]) this.set(sl.key, d[sl.key]);
+    if (this.tab() === 'Look') { this.set('color', d.color); this.set('outline', d.outline); }
+    if (this.tab() === 'Tracking') this.set('mirror', d.mirror);
+    if (this.tab() === 'Bald') { this.set('bald', d.bald); this.set('skinPick', d.skinPick); }
+    if (this.tab() === 'Position') this.set('arrow', d.arrow);
+  }
+
+  async resetAll() {
+    const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"reset":true}' });
+    this.s.set((await r.json()).settings);
+  }
+
+  ngOnDestroy() { this.es?.close(); }
+}
