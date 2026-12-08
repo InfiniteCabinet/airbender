@@ -33,3 +33,12 @@ See `C:\fable5\software\2026-12-airbender-arrow-obs-v1\README.md`, section "Set 
 - **No OBS needed.** "Airbender Arrow Camera (no OBS)" now runs `standalone\bridge_cam.py`: a hidden Edge window runs the same page as OBS, and its frames go to the virtual camera "OBS Virtual Camera" (OBS's driver; OBS itself stays closed). Pick that camera in Zoom/Teams. About 15–20 fps on the C922 at 1280x720. `airbender_cam.py` (Python drawing) is the fallback.
 - **Pose test coach drawn in the video:** instruction, countdown, a face wireframe coloured red→yellow→green by how close the pose is, animated 3D arrows (turn, nod, tilt, lean-in/back outline, eye/brow/mouth arrows). The picture is always mirrored during the test. The "straight" pose is the calibration. Code: `web\coach.js`; check: `test\coach-test.js` (screenshots in `test\coach\`).
 - Commit `ac7076f`.
+
+## v1.8.1 — 2026-12-07 evening: 3D face redone
+
+- Jeff: "the 3d face is still terrible - IT HAS to look like airbender" / "can't look like a google maps marker".
+- New head (`web\face3d.js`): round skull, soft rounded jaw (no pointed chin), big round ears, flat cartoon eyes with a thick upper lid, thin arc brows, small nose with a hook line, thin outline, flat cel shading. The blue arrow is always on the bald head. Light peach skin (`web\anime.js` animeSkin: the picked colour only sets how light it is).
+- Head rotation now comes from MediaPipe's head-pose matrix.
+- Checked on Jeff's recorded poses (`test\poses\2026-12-08T01-27-42-703Z`) with `test\pose-render.js` + `test\sheet.py` → `test\render\face3d-sheet.jpg`.
+- The design follows the cartoon's character style from memory. No stills from the show were downloaded.
+- Commit `54f77b6`.
