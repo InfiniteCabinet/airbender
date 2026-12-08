@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<!-- Airbender Arrow for OBS — v1.5.0 — 2026-12-07 -->
+<!-- Airbender Arrow for OBS — v1.7.0 — 2026-12-07 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Airbender Arrow v1.5.0</title>
+<title>Airbender Arrow v1.7.0</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  canvas, #gl { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   video { display: none; }
   #status {
     position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
@@ -22,6 +22,7 @@
 <body>
 <video id="video" playsinline muted></video>
 <canvas id="canvas"></canvas>
+<canvas id="gl" style="display:none"></canvas>
 <div id="status">Loading…</div>
 <div id="debug"></div>
 <script type="module" src="./arrow.js"></script>

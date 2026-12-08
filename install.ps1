@@ -104,7 +104,7 @@ if ((Test-Path $noflash) -and $site) { Copy-Item $noflash (Join-Path $site 'site
 foreach ($dir in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))) {
   $s = $ws.CreateShortcut((Join-Path $dir 'Airbender Arrow Camera (no OBS).lnk'))
   $s.TargetPath = $py
-  $s.Arguments = "`"$sa\airbender_cam.py`""
+  $s.Arguments = "`"$sa\bridge_cam.py`""  # browser engine (same page as OBS: 3D face + pose coach); airbender_cam.py = Python fallback
   $s.WorkingDirectory = $sa
   $s.Save()
   Write-Host "Standalone shortcut: $dir\Airbender Arrow Camera (no OBS).lnk"

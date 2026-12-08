@@ -1,4 +1,4 @@
-// Airbender Arrow for OBS — v1.4.0 — 2026-12-07
+// Airbender Arrow for OBS — v1.8.0 — 2026-12-07
 // Opens the webcam, tracks the face with MediaPipe Face Landmarker and paints a
 // blue arrow that runs from the back of the head, over the scalp and down the
 // forehead to a point between the brows.
@@ -12,6 +12,11 @@
 //   src=file.mp4    use a video file instead of the webcam (testing)
 import { FilesetResolver, FaceLandmarker, ImageSegmenter } from './vendor/vision_bundle.mjs';
 import { Bald } from './bald.js';
+import { Anime } from './anime.js';
+import { Coach } from './coach.js';
+const coach = (window.__coach = new Coach()); // guided pose test: instructions, wireframe and 3D arrows drawn in the video
+const anime = new Anime();
+let face3d = null, face3dLoading = null, lastBlend = null; // 3D face loads the first time it is picked
 
 const q = new URLSearchParams(location.search);
 const opt = {
@@ -20,16 +25,21 @@ const opt = {
   h: +q.get('h') || 1080,
   debug: q.get('debug') === '1',
   src: q.get('src'),
+  bridge: q.get('bridge'), // ws port of the standalone app: finished frames are sent there
 };
 
 let visionFiles = null, bald = null, baldReady = null; // bald effect loads the first time it is switched on
 // Live look/position settings. Filled from the server before anything is drawn.
 const S = { lift: 0, shift: 0, tilt: 0, width: 1, head: 1, headLength: 1, tail: 1, opacity: 0.92, glow: 1, smooth: 1, color: '#58b7ff', outline: true, mirror: false,
-  bald: false, baldFill: 1, domeSize: 1, skinBrightness: 0, skinWarmth: 0, shine: 0.5, arrow: true, skinPick: false, skinColor: '#c8a090' };
+  bald: false, baldFill: 1, domeSize: 1, skinBrightness: 0, skinWarmth: 0, shine: 0.5, arrow: true, skinPick: false, skinColor: '#c8a090',
+  face3d: false, anime: false, animeSize: 1, animeLine: 1, animeHair: 'spiky', hairColor: '#3b2a26', eyeColor: '#3f7fd8', eyeAuto: true };
 function applySettings(next) {
   const smoothChanged = next.smooth !== S.smooth;
   Object.assign(S, next);
   canvas.style.transform = S.mirror ? 'scaleX(-1)' : ''; // mirror the whole picture
+  glCanvas.style.transform = canvas.style.transform;
+  glCanvas.style.display = S.face3d ? 'block' : 'none';
+  if (S.face3d && !face3dLoading) face3dLoading = import('./face3d.js').then((m) => (face3d = new m.Face3D(glCanvas))).catch((e) => console.error('3D face failed', e));
   if (S.bald && !baldReady && visionFiles) { baldReady = Bald.create(visionFiles).then((b) => (bald = b)).catch((e) => console.error('bald effect failed', e)); }
   if (smoothChanged) resetFilters();
 }
@@ -42,6 +52,7 @@ async function loadSettings() {
     es.addEventListener('settings', (e) => applySettings(JSON.parse(e.data)));
     es.addEventListener('reload', () => location.reload()); // new version of the page
     es.addEventListener('snapshot-request', sendSnapshot);   // controller's skin-colour picker
+    es.addEventListener('poses', (e) => coach.onEvent(JSON.parse(e.data)));
   } catch (e) { console.warn('settings server not reachable, using defaults', e); }
 }
 
@@ -55,6 +66,7 @@ function sendSnapshot() {
 
 const video = document.getElementById('video');
 const canvas = document.getElementById('canvas');
+const glCanvas = document.getElementById('gl');
 const ctx = canvas.getContext('2d');
 const statusEl = document.getElementById('status');
 const debugEl = document.getElementById('debug');
@@ -227,10 +239,10 @@ async function openCamera() {
 async function makeLandmarker() {
   const files = visionFiles = await FilesetResolver.forVisionTasks(new URL('./vendor/wasm', location.href).href);
   if (S.bald && !baldReady) baldReady = Bald.create(files).then((b) => (bald = b));
-  ImageSegmenter.createFromOptions(files, { baseOptions: { modelAssetPath: new URL('./vendor/selfie_segmenter_landscape.tflite', location.href).href, delegate: 'CPU' }, runningMode: 'VIDEO', outputConfidenceMasks: true, outputCategoryMask: false })
+  ImageSegmenter.createFromOptions(files, { baseOptions: { modelAssetPath: new URL('./vendor/deeplab_v3.tflite', location.href).href, delegate: 'GPU' }, runningMode: 'VIDEO', outputConfidenceMasks: false, outputCategoryMask: true })
     .then((s) => (personSeg = s)).catch((e) => console.warn('person check unavailable', e));
   const base = { modelAssetPath: new URL('./vendor/face_landmarker.task', location.href).href };
-  const o = { runningMode: 'VIDEO', numFaces: 1, minFaceDetectionConfidence: 0.6, minFacePresenceConfidence: 0.6, minTrackingConfidence: 0.5 };
+  const o = { runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true, minFaceDetectionConfidence: 0.6, minFacePresenceConfidence: 0.6, minTrackingConfidence: 0.5 };
   try { return await FaceLandmarker.createFromOptions(files, { ...o, baseOptions: { ...base, delegate: 'GPU' } }); }
   catch (e) { console.warn('GPU delegate failed, using CPU', e); return await FaceLandmarker.createFromOptions(files, { ...o, baseOptions: { ...base, delegate: 'CPU' } }); }
 }
@@ -271,6 +283,7 @@ function detectZoomed(landmarker, t) {
     toFrame = (p) => ({ x: (r.x + p.x * r.s) / W, y: (r.y + p.y * r.s) / H, z: (p.z * r.s) / W });
   }
   const raw = res.faceLandmarks?.[0];
+  if (raw) lastBlend = Object.fromEntries((res.faceBlendshapes?.[0]?.categories || []).map((k) => [k.categoryName, k.score]));
   if (!raw) {
     if (roi && ++misses > 8) { roi = null; searchStep = 0; hits = 0; }
     else if (!roi) hits = 0; // lost it: search again
@@ -286,32 +299,59 @@ function detectZoomed(landmarker, t) {
   roi = s >= H * 0.98 && W === H ? null
     : { s: Math.round(s), x: Math.round(Math.min(Math.max(cx - s / 2, 0), W - s)), y: Math.round(Math.min(Math.max(cy - s / 2, 0), H - s)) };
   // a face must sit on a person: checked when a face is first found, then about once a second
-  if ((hits === 0 || ++personCheck % 30 === 0) && !onPerson(lms, t)) { hits = 0; roi = null; return null; }
+  if (!onPerson(lms, t)) { hits = 0; roi = null; return null; }
   // only a face found again while following it counts (one-off hits, e.g. writing on a board, don't)
   return ++hits >= 2 ? lms : null;
 }
 
-// Person check: MediaPipe selfie segmenter (full frame). Writing on a whiteboard that the face
-// model mistakes for a face is not on a person.
-let personSeg = null, personCheck = 0, personTs = 0;
+// Person check: DeepLab ("person" class) on the whole frame, refreshed every 2 s. A face only counts
+// if it sits on a person, so writing on a whiteboard that the face model mistakes for a face is
+// ignored. (The selfie segmenter missed people sitting back from the camera.)
+let personSeg = null, personMask = null, personAt = 0, personTs = 0;
 function onPerson(lms, t) {
   if (!personSeg) return true; // model still loading: don't block
-  const ts = Math.max(t, personTs + 1); personTs = ts;
-  const res = personSeg.segmentForVideo(video, ts);
-  const m = res.confidenceMasks?.[0];
-  let ok = true;
-  if (m) {
-    const a = m.getAsFloat32Array(), mw = m.width, mh = m.height;
-    let sum = 0, n = 0;
-    for (const i of [1, 151, 50, 280, 152]) { // nose, forehead, cheeks, chin
-      const x = Math.min(mw - 1, Math.max(0, Math.floor(lms[i].x * mw))), y = Math.min(mh - 1, Math.max(0, Math.floor(lms[i].y * mh)));
-      sum += a[y * mw + x]; n++;
-    }
-    ok = sum / n > 0.4;
+  if (!personMask || t - personAt > 2000) {
+    const ts = Math.max(t, personTs + 1); personTs = ts;
+    try {
+      const res = personSeg.segmentForVideo(video, ts);
+      const m = res.categoryMask;
+      if (m) personMask = { a: m.getAsUint8Array().slice(), w: m.width, h: m.height };
+      res.close?.();
+      personAt = t;
+    } catch (e) { console.warn('person check failed', e); return true; }
   }
-  res.close?.();
-  return ok;
+  const { a, w, h } = personMask;
+  let n = 0;
+  for (const i of [1, 151, 50, 280, 152]) { // nose, forehead, cheeks, chin (a little leeway around each)
+    const x = Math.floor(lms[i].x * w), y = Math.floor(lms[i].y * h);
+    let hit = false;
+    for (let dy = -3; dy <= 3 && !hit; dy += 3) for (let dx = -3; dx <= 3 && !hit; dx += 3) {
+      const xx = Math.min(w - 1, Math.max(0, x + dx)), yy = Math.min(h - 1, Math.max(0, y + dy));
+      if (a[yy * w + xx] === 15) hit = true;
+    }
+    if (hit) n++;
+  }
+  return n >= 3;
 }
+// Standalone bridge: send each finished frame (JPEG) to the standalone app, which puts it on the
+// virtual camera. One frame in flight at a time, so a slow link drops frames instead of lagging.
+let bridgeWs = null, bridgeBusy = 0, bridgeFpsT = 0;
+function bridgeConnect() {
+  bridgeWs = new WebSocket(`ws://127.0.0.1:${opt.bridge}`);
+  bridgeWs.binaryType = 'arraybuffer';
+  bridgeWs.onclose = () => { bridgeWs = null; setTimeout(bridgeConnect, 1000); };
+  bridgeWs.onerror = () => {};
+}
+function bridgeSend() {
+  if (!bridgeWs || bridgeWs.readyState !== 1 || bridgeBusy >= 3) return; // up to 3 frames encoding at once
+  if (S.face3d && glCanvas.style.display !== 'none') ctx.drawImage(glCanvas, 0, 0); // 3D head into the picture
+  bridgeBusy++;
+  if (performance.now() - bridgeFpsT > 5000) { bridgeFpsT = performance.now(); bridgeWs.send(JSON.stringify({ fps: +fps.toFixed(1) })); } // page speed, for the app's log
+  canvas.toBlob(async (b) => {
+    try { if (b && bridgeWs?.readyState === 1) bridgeWs.send(await b.arrayBuffer()); } finally { bridgeBusy--; }
+  }, 'image/jpeg', 0.9);
+}
+if (opt.bridge) bridgeConnect();
 
 let lastFace = 0, frames = 0, fpsT = performance.now(), fps = 0, lastVideoTime = -1;
 window.__arrow = { frames: 0, faces: 0, lastOutline: null }; // read by the test harness
@@ -330,15 +370,38 @@ function loop(landmarker) {
       const t = performance.now();
       const lms = detectZoomed(landmarker, t);
       window.__arrow.frames++;
-      if (lms) {
-        if (t - lastFace > 500) { resetFilters(); bald?.reset(); } // face came back: don't glide from the old spot
-        if (S.bald && bald) bald.draw(ctx, video, lms, canvas.width, canvas.height, S, t);
+      const coaching = coach.active;
+      glCanvas.style.display = S.face3d && !coaching ? 'block' : 'none';
+      const flip = S.mirror || coaching ? 'scaleX(-1)' : ''; // pose test is always mirrored, like a mirror
+      if (!opt.bridge && canvas.style.transform !== flip) canvas.style.transform = glCanvas.style.transform = flip;
+      if (coaching) {
+        coach.draw(ctx, lms, lastBlend, canvas.width, canvas.height, true); // plain picture + coach during the pose test
+        if (lms) { lastFace = t; window.__arrow.faces++; }
+      } else if (lms) {
+        if (t - lastFace > 500) { resetFilters(); bald?.reset(); anime.reset(); } // face came back: don't glide from the old spot
+        if (S.face3d) {
+          if (face3d) {
+            const pick = S.skinPick ? [1, 3, 5].map((i) => parseInt(S.skinColor.slice(i, i + 2), 16)) : null;
+            const col = anime.colors(ctx, lms, canvas.width, canvas.height, S, pick);
+            face3d.update(lms, lastBlend, canvas.width, canvas.height, S, col.skin, col.eye);
+          }
+          window.__arrow.faces++;
+        } else if (S.anime) {
+          // anime head replaces the whole head (arrow is drawn inside it when bald)
+          const skin = S.skinPick ? [1, 3, 5].map((i) => parseInt(S.skinColor.slice(i, i + 2), 16)) : null;
+          anime.draw(ctx, lms, canvas.width, canvas.height, S, skin);
+          window.__arrow.faces++;
+        } else if (S.bald && bald) bald.draw(ctx, video, lms, canvas.width, canvas.height, S, t);
         lastFace = t;
         const a = buildArrow(smoothed(lms, canvas.width, canvas.height, t));
-        if (a && S.arrow) { drawArrow(a); window.__arrow.faces++; window.__arrow.lastOutline = a.outline; }
+        if (a && S.arrow && !S.anime && !S.face3d) { drawArrow(a); window.__arrow.faces++; window.__arrow.lastOutline = a.outline; }
         if (opt.debug) drawDebug(lms, fps);
-      } else if (opt.debug) debugEl.textContent = `${fps.toFixed(0)} fps · no face`;
+      } else {
+        if (face3d && S.face3d) face3d.clear(); // no face: don't leave a frozen 3D head behind
+        if (opt.debug) debugEl.textContent = `${fps.toFixed(0)} fps · no face`;
+      }
 
+      if (opt.bridge) bridgeSend();
       frames++;
       if (t - fpsT > 1000) { fps = (frames * 1000) / (t - fpsT); frames = 0; fpsT = t; }
     }

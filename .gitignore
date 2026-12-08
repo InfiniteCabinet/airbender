@@ -12,3 +12,4 @@ controller/.angular/
 settings.json
 test/*.y4m
 
+web/_test/

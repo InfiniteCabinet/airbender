@@ -1,17 +1,18 @@
-// Airbender Arrow controller — v1.5.0 — 2026-12-07
+// Airbender Arrow controller — v1.7.0 — 2026-12-07
 // Sliders for the arrow's position, size and look. Every change is sent to the local server,
 // which pushes it live to every arrow window (OBS browser source and the standalone app).
-import { Component, OnDestroy, signal } from '@angular/core';
+import { Component, OnDestroy, computed, signal } from '@angular/core';
 
 type Settings = {
   lift: number; shift: number; tilt: number; width: number; head: number; headLength: number; tail: number;
   opacity: number; glow: number; smooth: number; color: string; outline: boolean; mirror: boolean;
+  face3d: boolean; anime: boolean; animeSize: number; animeLine: number; animeHair: 'spiky' | 'short' | 'bald'; hairColor: string; eyeColor: string; eyeAuto: boolean;
   bald: boolean; arrow: boolean; skinPick: boolean; skinColor: string; domeSize: number; baldFill: number; skinBrightness: number; skinWarmth: number; shine: number;
 };
 type NumKey = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings];
 type Slider = { key: NumKey; label: string; step: number; fmt: (v: number) => string; hint?: string };
 
-const TABS = ['Position', 'Size', 'Look', 'Bald', 'Tracking'] as const;
+const TABS = ['Position', 'Size', 'Look', 'Bald', 'Face', 'More'] as const;
 type Tab = (typeof TABS)[number];
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -30,6 +31,11 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
     @if (!s()) {
       <p class="loading">{{ error() ? 'Could not reach the arrow server at 127.0.0.1:10877. Start it with start-server.vbs.' : 'Loading…' }}</p>
     } @else {
+      <div class="scenes" role="radiogroup" aria-label="Scene">
+        @for (sc of scenes; track sc.id) {
+          <button role="radio" [attr.aria-checked]="scene() === sc.id" [class.sel]="scene() === sc.id" (click)="setScene(sc.id)">{{ sc.label }}</button>
+        }
+      </div>
       <nav>
         @for (t of tabs; track t) {
           <button [class.sel]="tab() === t" (click)="tab.set(t)">{{ t }}</button>
@@ -65,8 +71,6 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
             <input type="checkbox" [checked]="s()!.outline" (change)="set('outline', $any($event.target).checked)" /></label>
         }
         @if (tab() === 'Bald') {
-          <label class="row toggle big"><span class="name">Make me bald</span>
-            <input type="checkbox" [checked]="s()!.bald" (change)="set('bald', $any($event.target).checked)" /></label>
           <div class="row skin">
             <span class="name">Skin colour</span>
             <span class="chip" [style.background]="s()!.skinPick ? s()!.skinColor : null">{{ s()!.skinPick ? '' : 'auto' }}</span>
@@ -74,12 +78,39 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
             <button class="small" (click)="openPicker()">Pick from picture</button>
           </div>
         }
-        @if (tab() === 'Tracking') {
+        @if (tab() === 'Face') {
+          <div class="row skin"><span class="name">Hair</span>
+            @for (h of hairStyles; track h.id) {
+              <button class="small" [class.sel]="s()!.animeHair === h.id" (click)="set('animeHair', h.id)">{{ h.label }}</button>
+            }
+          </div>
+          <div class="row colors"><span class="name">Hair colour</span>
+            @for (c of hairSwatches; track c) { <button class="swatch" [style.background]="c" [class.sel]="s()!.hairColor === c" (click)="set('hairColor', c)"></button> }
+            <input type="color" [value]="s()!.hairColor" (input)="set('hairColor', $any($event.target).value)" title="Any colour" />
+          </div>
+          <div class="row colors"><span class="name">Eye colour</span>
+            <button class="small" [class.sel]="s()!.eyeAuto" (click)="set('eyeAuto', true)">Match mine</button>
+            <input type="color" [value]="s()!.eyeColor" (input)="set('eyeColor', $any($event.target).value); set('eyeAuto', false)" title="Pick eye colour" />
+          </div>
+        }
+        @if (tab() === 'More') {
+          <div class="row skin"><span class="name">Pose test (about 2 min)</span>
+            <button class="small" (click)="recordPoses()">Start</button>
+          </div>
+          @if (poseMsg()) { <small class="posemsg">{{ poseMsg() }}</small> }
           <label class="row toggle"><span class="name">Mirror picture</span>
             <input type="checkbox" [checked]="s()!.mirror" (change)="set('mirror', $any($event.target).checked)" /></label>
         }
       </main>
 
+      @if (pose()) {
+        <div class="picker posebox">
+          <p class="step">Pose {{ pose()!.step }} of {{ pose()!.total }}</p>
+          <p class="say">{{ pose()!.text }}</p>
+          <p class="count">{{ pose()!.left > 0 ? pose()!.left : 'Hold still…' }}</p>
+          <button (click)="stopPoses()">Stop</button>
+        </div>
+      }
       @if (picker() !== 'closed') {
         <div class="picker">
           <p>{{ picker() === 'waiting' ? 'Getting a picture from the camera…' : picker() === 'failed' ? 'No picture came back. Is the OBS or standalone camera running?' : 'Click on your forehead (or any skin) to use that colour.' }}</p>
@@ -104,8 +135,11 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
     .live.on { background: #12324a; color: #8fd0ff; }
     .live.err { background: #4a1d1d; color: #ffb3b3; }
     .loading { margin: auto; color: #aab; text-align: center; }
+    .scenes { display: flex; gap: 6px; }
+    .scenes button { flex: 1; padding: 10px 0; border-radius: 10px; border: 1px solid #3a4150; background: #1b1f26; color: #dde; font: inherit; font-weight: 600; cursor: pointer; }
+    .scenes button.sel { background: #58b7ff; border-color: #58b7ff; color: #0b1a2a; }
     nav { display: flex; background: #1b1f26; border-radius: 10px; padding: 3px; }
-    nav button { flex: 1; padding: 8px 0; border: 0; border-radius: 8px; background: none; color: #aab; font: inherit; font-size: 14px; cursor: pointer; }
+    nav button { flex: 1; padding: 7px 0; font-size: 13px !important; border: 0; border-radius: 8px; background: none; color: #aab; font: inherit; font-size: 14px; cursor: pointer; }
     nav button.sel { background: #2f8fff; color: #fff; }
     main { flex: 1; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
     .row { display: grid; grid-template-columns: 28px 1fr 28px; grid-template-areas: "name name val" "minus range plus" "hint hint hint"; align-items: center; gap: 4px 8px; }
@@ -133,6 +167,11 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
     .picker p { margin: 0; color: #dde; }
     .picker img { flex: 1; min-height: 0; width: 100%; object-fit: contain; cursor: crosshair; border-radius: 8px; }
     .picker button { padding: 10px; border-radius: 10px; border: 1px solid #3a4150; background: #1b1f26; color: #dde; font: inherit; cursor: pointer; }
+    .posemsg { color: #8fd0ff; font-size: 13px; }
+    .posebox { justify-content: center; text-align: center; }
+    .posebox .step { color: #889; }
+    .posebox .say { font-size: 26px; line-height: 1.3; font-weight: 600; color: #fff; }
+    .posebox .count { font-size: 64px; font-weight: 700; color: #58b7ff; margin: 10px 0; }
     footer { display: flex; gap: 10px; }
     footer button { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid #3a4150; background: #1b1f26; color: #dde; font: inherit; cursor: pointer; }
     footer button:hover, .nudge:hover { border-color: #58b7ff; }
@@ -170,7 +209,11 @@ export class App implements OnDestroy {
       { key: 'domeSize', label: 'Head size', step: 0.01, fmt: pct },
       { key: 'baldFill', label: 'Hide stray hair at the edges', step: 0.01, fmt: pct },
     ],
-    Tracking: [
+    Face: [
+      { key: 'animeSize', label: 'Head size', step: 0.01, fmt: pct },
+      { key: 'animeLine', label: 'Outline thickness', step: 0.01, fmt: pct },
+    ],
+    More: [
       { key: 'smooth', label: 'Steadiness', step: 0.05, fmt: pct, hint: 'Higher = less jitter, but the arrow lags a little behind fast moves' },
     ],
   };
@@ -181,6 +224,24 @@ export class App implements OnDestroy {
     { name: 'Teal', hex: '#2fd0c8' },
   ];
 
+  readonly scenes = [{ id: 'arrow', label: 'Arrow' }, { id: 'bald', label: 'Bald' }, { id: 'anime', label: '2D face' }, { id: 'face3d', label: '3D face' }] as const;
+  readonly hairStyles = [{ id: 'spiky', label: 'Spiky' }, { id: 'short', label: 'Short' }, { id: 'bald', label: 'Bald + arrow' }] as const;
+  readonly hairSwatches = ['#3b2a26', '#111111', '#e8c15a', '#c0392b', '#3a6fd8', '#ffffff'];
+  readonly scene = computed(() => { const s = this.s(); return !s ? null : s.face3d ? 'face3d' : s.anime ? 'anime' : s.bald ? 'bald' : 'arrow'; });
+  setScene(id: 'arrow' | 'bald' | 'anime' | 'face3d') {
+    this.set('anime', id === 'anime');
+    this.set('face3d', id === 'face3d');
+    this.set('bald', id === 'bald');
+    if (id === 'arrow' || id === 'bald') this.set('arrow', true);
+    this.tab.set(id === 'anime' || id === 'face3d' ? 'Face' : id === 'bald' ? 'Bald' : 'Position');
+  }
+  readonly poseMsg = signal('');
+  readonly pose = signal<{ step: number; total: number; text: string; left: number } | null>(null);
+  recordPoses() {
+    this.poseMsg.set('Get ready…');
+    fetch('/api/poses', { method: 'POST' }).catch(() => this.poseMsg.set('Could not start the pose test.'));
+  }
+  stopPoses() { fetch('/api/poses?stop=1', { method: 'POST' }); this.pose.set(null); }
   readonly picker = signal<'closed' | 'waiting' | 'ready' | 'failed'>('closed');
   readonly snapUrl = signal('');
   private pickTimer?: ReturnType<typeof setTimeout>;
@@ -206,6 +267,13 @@ export class App implements OnDestroy {
       clearTimeout(this.pickTimer);
       this.snapUrl.set('/api/snapshot?at=' + JSON.parse((e as MessageEvent).data).at);
       this.picker.set('ready');
+    });
+    this.es.addEventListener('poses', (e) => {
+      const d = JSON.parse((e as MessageEvent).data);
+      if (d.starting) this.poseMsg.set('Starting…');
+      else if (d.stopped) { this.pose.set(null); this.poseMsg.set('Pose test stopped.'); }
+      else if (d.done) { this.pose.set(null); this.poseMsg.set(d.n ? `Done: ${d.n} pictures saved. Tell Claude they're ready.` : 'No pictures came back. Is the camera app running?'); }
+      else this.pose.set(d);
     });
     this.es.addEventListener('reload', () => location.reload()); // new version of the controller
     this.es.addEventListener('clients', (e) => this.viewers.set(JSON.parse((e as MessageEvent).data).viewers));
@@ -263,7 +331,8 @@ export class App implements OnDestroy {
     const d = this.defaults()!;
     for (const sl of this.groups[this.tab()]) this.set(sl.key, d[sl.key]);
     if (this.tab() === 'Look') { this.set('color', d.color); this.set('outline', d.outline); }
-    if (this.tab() === 'Tracking') this.set('mirror', d.mirror);
+    if (this.tab() === 'More') this.set('mirror', d.mirror);
+    if (this.tab() === 'Face') { this.set('animeHair', d.animeHair); this.set('hairColor', d.hairColor); this.set('eyeAuto', d.eyeAuto); }
     if (this.tab() === 'Bald') { this.set('bald', d.bald); this.set('skinPick', d.skinPick); }
     if (this.tab() === 'Position') this.set('arrow', d.arrow);
   }

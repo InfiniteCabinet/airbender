@@ -1,4 +1,4 @@
-// Airbender Arrow — local web server — v1.5.0 — 2026-12-07
+// Airbender Arrow — local web server — v1.7.0 — 2026-12-07
 // Serves ./web on http://127.0.0.1:10877 (local machine only). OBS only lets a Browser Source
 // use the webcam when the page comes from localhost.
 // Settings API (shared by the OBS page, the standalone app and the controller):
@@ -36,16 +36,20 @@ const NUMBERS = {
   skinBrightness: [0.14, -1, 1],
   skinWarmth: [0.02, -1, 1],
   shine: [0.44, 0, 1],
+  animeSize: [1.1, 0.6, 1.6],     // anime head size
+  animeLine: [1, 0.3, 2.5],     // anime outline thickness
 };
-const DEFAULTS = { ...Object.fromEntries(Object.entries(NUMBERS).map(([k, v]) => [k, v[0]])), color: '#58b7ff', outline: true, mirror: false, bald: true, arrow: true, skinPick: false, skinColor: '#c8a090' };
+const DEFAULTS = { ...Object.fromEntries(Object.entries(NUMBERS).map(([k, v]) => [k, v[0]])), color: '#58b7ff', outline: true, mirror: false, bald: true, arrow: true, skinPick: false, skinColor: '#c8a090',
+  face3d: false, anime: false, animeHair: 'spiky', hairColor: '#3b2a26', eyeColor: '#3f7fd8', eyeAuto: true };
 
 function clean(input, base) {
   const out = { ...base };
   for (const [k, [, lo, hi]] of Object.entries(NUMBERS)) {
     if (k in input && Number.isFinite(+input[k])) out[k] = Math.min(hi, Math.max(lo, +input[k]));
   }
-  for (const k of ['color', 'skinColor']) if (typeof input[k] === 'string' && /^#?[0-9a-f]{6}$/i.test(input[k])) out[k] = '#' + input[k].replace('#', '').toLowerCase();
-  for (const k of ['outline', 'mirror', 'bald', 'arrow', 'skinPick']) if (typeof input[k] === 'boolean') out[k] = input[k];
+  if (['spiky', 'short', 'bald'].includes(input.animeHair)) out.animeHair = input.animeHair;
+  for (const k of ['color', 'skinColor', 'hairColor', 'eyeColor']) if (typeof input[k] === 'string' && /^#?[0-9a-f]{6}$/i.test(input[k])) out[k] = '#' + input[k].replace('#', '').toLowerCase();
+  for (const k of ['outline', 'mirror', 'bald', 'arrow', 'skinPick', 'anime', 'eyeAuto', 'face3d']) if (typeof input[k] === 'boolean') out[k] = input[k];
   return out;
 }
 
@@ -62,6 +66,60 @@ let settings = DEFAULTS;
 try { settings = clean(JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')), DEFAULTS); } catch { /* first run */ }
 
 let snapshot = null, snapshotAt = 0;
+// Guided pose suite: the controller shows each instruction with a countdown; each pose is saved as
+// test/poses/<session>/NN-<id>.jpg (plain camera picture) plus poses.json describing them.
+const POSES = [
+  ['straight', 'Look straight at the camera. Relaxed face. (This one is also the calibration shot.)'],
+  ['turn-left', 'Turn your head to YOUR left, about a third of the way.'],
+  ['turn-right', 'Turn your head to YOUR right, about a third of the way.'],
+  ['far-left', 'Turn further to your left, as far as you comfortably can while the camera still sees your face.'],
+  ['far-right', 'Turn further to your right, same amount.'],
+  ['look-up', 'Tilt your chin up and look at the ceiling a little.'],
+  ['look-down', 'Look down at your keyboard.'],
+  ['tilt-left', 'Tilt your head toward your left shoulder.'],
+  ['tilt-right', 'Tilt your head toward your right shoulder.'],
+  ['eyes-closed', 'Close both eyes.'],
+  ['wink', 'Wink: close only your left eye.'],
+  ['eyes-side', 'Keep your head still and look to your left with just your eyes.'],
+  ['brows-up', 'Raise your eyebrows high.'],
+  ['mouth-open', 'Open your mouth wide, like saying \"ahh\".'],
+  ['smile', 'Big smile.'],
+  ['talk', 'Talk normally: count out loud from one to five.'],
+  ['lean-back', 'Lean back in your chair, hands behind your head.'],
+  ['lean-in', 'Lean in close to the camera.'],
+  ['hand', 'Put one hand near your face, like resting your chin on it.'],
+  ['step-away', 'Step out of the picture (empty chair).'],
+];
+let poseRec = null; // { dir, i, n, shots: [] }
+function poseStep() {
+  if (!poseRec) return;
+  if (poseRec.i >= POSES.length) {
+    fs.writeFileSync(path.join(poseRec.dir, 'poses.json'), JSON.stringify(poseRec.shots, null, 2));
+    broadcast('poses', { done: true, n: poseRec.n, dir: poseRec.dir }); poseRec = null; return;
+  }
+  const [id, text] = POSES[poseRec.i];
+  let left = poseRec.i === 0 ? 5 : 4;
+  const tick = () => {
+    if (!poseRec) return;
+    broadcast('poses', { step: poseRec.i + 1, total: POSES.length, id, text, left });
+    if (left-- > 0) { setTimeout(tick, 1000); return; }
+    const name = `${String(poseRec.i + 1).padStart(2, '0')}-${id}`;
+    poseRec.want = name;
+    broadcast('snapshot-request', {});
+    setTimeout(() => { if (poseRec) { poseRec.want2 = name + '-b'; broadcast('snapshot-request', {}); } }, 400); // a second shot
+    setTimeout(() => { poseRec.i++; poseStep(); }, 1100);
+  };
+  tick();
+}
+function savePose(buf) {
+  if (!poseRec || !(poseRec.want || poseRec.want2)) return;
+  const name = poseRec.want || poseRec.want2;
+  if (poseRec.want) poseRec.want = null; else poseRec.want2 = null;
+  fs.writeFile(path.join(poseRec.dir, name + '.jpg'), buf, () => {});
+  poseRec.n++; poseRec.shots.push({ file: name + '.jpg', pose: name.replace(/^\d+-/, '').replace(/-b$/, '') });
+}
+
+
 const clients = new Set(); // { res, role }
 function send(res, event, data) { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); }
 function broadcast(event, data) { for (const c of clients) send(c.res, event, data); }
@@ -90,11 +148,21 @@ http.createServer(async (req, res) => {
     return;
   }
   // Snapshot for the controller's skin-colour picker: the controller asks, an arrow page uploads a JPEG.
+  if (url.pathname === '/api/poses' && req.method === 'POST') {
+    if (url.searchParams.has('stop')) { poseRec = null; broadcast('poses', { stopped: true }); res.writeHead(204).end(); return; }
+    const dir = path.join(__dirname, 'test', 'poses', new Date().toISOString().replace(/[:.]/g, '-'));
+    fs.mkdirSync(dir, { recursive: true });
+    poseRec = { dir, i: 0, n: 0, shots: [] };
+    broadcast('poses', { starting: true, total: POSES.length });
+    setTimeout(poseStep, 1500);
+    res.writeHead(204).end(); return;
+  }
   if (url.pathname === '/api/snapshot') {
     if (url.searchParams.has('request')) { broadcast('snapshot-request', {}); res.writeHead(204).end(); return; }
     if (req.method === 'POST') {
       const chunks = []; req.on('data', (d) => chunks.push(d));
-      req.on('end', () => { if (!chunks.length) { res.writeHead(400).end(); return; } snapshot = Buffer.concat(chunks); snapshotAt = Date.now(); broadcast('snapshot', { at: snapshotAt }); res.writeHead(204).end(); });
+      req.on('end', () => { if (!chunks.length) { res.writeHead(400).end(); return; } snapshot = Buffer.concat(chunks);
+        savePose(snapshot); snapshotAt = Date.now(); broadcast('snapshot', { at: snapshotAt }); res.writeHead(204).end(); });
       return;
     }
     if (!snapshot) { res.writeHead(404).end('no snapshot yet'); return; }
