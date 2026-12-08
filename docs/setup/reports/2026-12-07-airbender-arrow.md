@@ -42,3 +42,16 @@ See `C:\fable5\software\2026-12-airbender-arrow-obs-v1\README.md`, section "Set 
 - Checked on Jeff's recorded poses (`test\poses\2026-12-08T01-27-42-703Z`) with `test\pose-render.js` + `test\sheet.py` → `test\render\face3d-sheet.jpg`.
 - The design follows the cartoon's character style from memory. No stills from the show were downloaded.
 - Commit `54f77b6`.
+
+## v1.10 — 2026-12-07 night: character modelled first, then posed
+
+- Jeff: "you have to model this in 3d first to get it to match - then the user is just posing / sizing".
+- Model studio: `web\studio.html` renders the character alone at 8 angles next to the reference. `test\studio-shot.js` saves it to `test\render\studio.png`. Live tracking only poses and sizes the same model (`Face3D.studio()` / `applyPose()` / `expressions()`).
+- Two art-direction rounds from Fable (through the cost gate, job `airbender-3d-face`) plus one independent review from Codex (job `airbender-3d-face-codex`). Grok was out of free usage (parked).
+- Changes:
+  - The head is taller than it is wide, with face relief (brow ridge, set-back eyes, muzzle, chin) so the profile isn't a ball.
+  - Almond brown eyes, thick brows, a nose that sticks out with an ink hook, an ink smile with cheek ticks, forward cupped ears.
+  - The arrow is muted steel blue (#6f8da5) and wraps down the back. Constant-width outlines, cel shadow on one side.
+  - Clothes: a smooth gold V collar with flared tips, a gold yoke and an orange robe as wide as real shoulders. They follow the head's position and a third of its turn, but not its tilt.
+- Reference stills: 12 downloaded from the show's wiki into `test\ref\` (gitignored), plus Jeff's target picture.
+- Checked: studio sheet at all angles, and `test\render\face3d-sheet.jpg` (the model tracked on Jeff's 9 recorded poses).

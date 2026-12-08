@@ -23,12 +23,12 @@ function headGeometry() {
   const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    if (y >= 0) { x *= 1.04; y *= 1.06; }                                   // taller cranium
+    if (y >= 0) { x *= 0.99; y *= 1.14; z *= 0.97; }                        // tall cranium (target head is taller than wide)
     else {
       const k = Math.min(1, -y / 0.6), r = Math.sqrt(Math.max(1 - k * k, 1e-4));
       const full = Math.min(1.6, Math.pow(1 - Math.pow(k, 2.7), 1 / 2.7) / r); // superellipse: cheeks stay wide
       const back = ss(0, 0.3, -z / 0.6);                                       // 0 front .. 1 back of skull
-      x *= 1.04 * full * (1 - 0.3 * ss(0.35, 1, k));                           // tapered jaw from the front
+      x *= 0.99 * full * (1 - 0.32 * ss(0.3, 1, k));                           // tapered jaw from the front
       z *= z > 0 ? full : 1 - 0.3 * ss(0.3, 1, k);                             // chin as full as the cheeks; rear underside pulled in
       y *= 1.24 - 0.24 * back * k;                                             // face long at the front, short at the back
     }
@@ -68,7 +68,7 @@ function arrowTexture(S) {
   const W = 2048, H = 1024;
   const c = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const g = c.getContext('2d');
-  g.fillStyle = '#6d97bd'; // the cartoon's muted steel blue
+  g.fillStyle = '#6f8da5'; // the cartoon's muted steel blue
   const row = (theta) => (theta / Math.PI) * H;           // v from the top
   const halfU = (hw, theta) => (hw / (2 * Math.PI * Math.max(Math.sin(theta), 0.03))) * W;
   const hw = 0.08 * S.width / 0.6;                         // shaft half width (radians on the sphere)
@@ -81,7 +81,7 @@ function arrowTexture(S) {
     g.closePath(); g.fill();
   };
   band(0.25, 0.0, base, hw);                              // front: crown to arrowhead
-  band(0.75, 0.0, 100 * Math.PI / 180, hw);    // back: crown down the back of the head
+  band(0.75, 0.0, 130 * Math.PI / 180, hw);    // back: crown down the back of the head
   g.beginPath();                                          // arrowhead
   g.moveTo(0.25 * W - halfU(headHalf, base), row(base));
   g.lineTo(0.25 * W + halfU(headHalf, base), row(base));
@@ -116,14 +116,14 @@ export class Face3D {
     const toon = (color, side = THREE.FrontSide) => new THREE.MeshToonMaterial({ color, gradientMap: this.ramp, side });
     // constant-width outline: the back faces pushed out along the normals
     const inkMat = (wd) => {
-      const m = new THREE.MeshBasicMaterial({ color: 0x1d1512, side: THREE.BackSide });
+      const m = new THREE.MeshBasicMaterial({ color: 0x11110e, side: THREE.BackSide });
       m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${wd.toFixed(4)};`); };
       return m;
     };
     const outlined = (mesh, wd = 0.022) => { mesh.add(new THREE.Mesh(mesh.geometry, inkMat(wd * S.animeLine))); return mesh; };
     // the cartoon's tan skin; the camera sample only nudges it
-    const skinCol = '#' + new THREE.Color(skinHex).lerp(new THREE.Color('#e3ab7c'), 0.7).getHexString();
-    const skin = toon(skinCol), hair = toon(S.hairColor), shadowSkin = toon('#c98a5c');
+    const skinCol = '#' + new THREE.Color(skinHex).lerp(new THREE.Color('#e4b37f'), 0.7).getHexString();
+    const skin = toon(skinCol), hair = toon(S.hairColor), shadowSkin = toon('#ca8f5c');
     this.skinMat = skin;
     const dark = new THREE.MeshBasicMaterial({ color: 0x1d1512, side: THREE.DoubleSide });
     const flatShadow = new THREE.MeshBasicMaterial({ color: 0xc98a5c });
@@ -191,11 +191,12 @@ export class Face3D {
     // clothes (monk style): neck, tall gold collar with a V and two flared points, gold mantle, orange robe.
     // Body units = head units; origin = neck base, about one face-width under the head centre.
     {
-      const gold = toon('#e2a93b'), goldIn = toon('#b47a26', THREE.BackSide), robe = toon('#c4532a');
+      const gold = toon('#deab4f'), goldIn = toon('#9f6c14', THREE.BackSide), robe = toon('#b04a1c');
       const neck = outlined(new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.25, 0.55, 24), shadowSkin));
       neck.position.set(0, 0.32, -0.05); this.body.add(neck);
       const torso = outlined(new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), robe));
-      torso.scale.set(1.0, 0.6, 0.5); torso.position.set(0, -0.52, -0.08); this.body.add(torso);
+      torso.scale.set(1.55, 0.62, 0.5); // as wide as real shoulders so the shirt is covered
+      torso.position.set(0, -0.52, -0.08); this.body.add(torso);
       for (const sx of [-1, 1]) { // robe folds from the V down and out
         const fold = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.012, 6, 20, 0.7), new THREE.MeshBasicMaterial({ color: 0x9c3d1f }));
         fold.position.set(sx * 0.45, -0.2, 0.44); fold.rotation.z = sx > 0 ? Math.PI * 0.75 : Math.PI * 0.05; this.body.add(fold);
