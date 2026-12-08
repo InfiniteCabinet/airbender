@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Airbender Arrow — model studio</title>
+<style>html,body{margin:0;background:#20262e;color:#cfe3ff;font:14px "Segoe UI",sans-serif}#sheet{display:block}#gl{display:none}</style></head>
+<body><canvas id="sheet"></canvas><canvas id="gl"></canvas>
+<script type="module">
+// Model studio v1.0 — 2026-12-07: the 3D character alone, at fixed angles, next to the reference picture.
+// Tracking only poses and sizes this same model. URL: /studio.html?ref=/_test/ref.png
+import { Face3D } from './face3d.js';
+const q = new URLSearchParams(location.search);
+const S = (await (await fetch('/api/settings')).json()).settings;
+Object.assign(S, { animeHair: 'bald' }, JSON.parse(q.get('s') || '{}'));
+const skin = q.get('skin') || '#e8b07e', eye = q.get('eye') || '#5a4636';
+const T = 360, views = [
+  ['front', 0, 0], ['3/4 left', 35, 0], ['profile left', 80, 0], ['3/4 right', -35, 0],
+  ['look up', 0, -22], ['look down', 0, 20], ['3/4 down', 30, 14], ['talk + smile', -15, 0, { jawOpen: 0.45, mouthSmileLeft: 0.5, mouthSmileRight: 0.5 }],
+];
+const sheet = document.getElementById('sheet'), g = sheet.getContext('2d');
+const cols = 3, rows = Math.ceil((views.length + 1) / cols);
+sheet.width = cols * T; sheet.height = rows * T;
+g.fillStyle = '#20262e'; g.fillRect(0, 0, sheet.width, sheet.height);
+const f = new Face3D(document.getElementById('gl'));
+const ref = q.get('ref');
+let i = 0;
+if (ref) {
+  const im = new Image(); im.src = ref; await im.decode();
+  const k = Math.min(T / im.width, T / im.height);
+  g.drawImage(im, (T - im.width * k) / 2, (T - im.height * k) / 2, im.width * k, im.height * k);
+  label('reference', 0); i = 1;
+}
+for (const [name, yaw, pitch, blend] of views) {
+  f.studio(S, skin, eye, T, T, yaw, pitch, blend || {});
+  const x = (i % cols) * T, y = Math.floor(i / cols) * T;
+  g.fillStyle = '#3a5f86'; g.fillRect(x, y, T, T);
+  g.drawImage(f.canvas, x, y);
+  label(name, i); i++;
+}
+function label(t, n) { g.fillStyle = '#fff'; g.font = '600 16px Segoe UI'; g.fillText(t, (n % cols) * T + 8, Math.floor(n / cols) * T + 20); }
+window.__studioDone = true;
+</script></body></html>

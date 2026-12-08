@@ -1,4 +1,4 @@
-// Airbender Arrow — 3D anime face — v1.8.0 — 2026-12-07
+// Airbender Arrow — 3D anime face — v1.9.0 — 2026-12-07
 // An original toon-shaded 3D anime head (three.js) placed over the person's head.
 // Pose comes from the face landmarks (position, size, full 3D rotation); expressions come from
 // MediaPipe's face blendshapes (blinks, eye direction, brows, jaw, smile, pucker).
@@ -9,8 +9,8 @@ import * as THREE from './vendor/three.module.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function toonRamp() {
-  const d = new Uint8Array([150, 255, 255]); // cel look: one shadow tone
-  const t = new THREE.DataTexture(d, 3, 1, THREE.RedFormat);
+  const d = new Uint8Array([0, 255, 255, 255]); // cel look: shadow only where the surface faces well away
+  const t = new THREE.DataTexture(d, 4, 1, THREE.RedFormat);
   t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true;
   return t;
 }
@@ -20,13 +20,17 @@ function toonRamp() {
 function headGeometry() {
   const g = new THREE.SphereGeometry(0.6, 72, 56);
   const p = g.attributes.position;
+  const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i) * 1.04, y = p.getY(i), z = p.getZ(i);
-    if (y < 0) {
-      const k = Math.min(1, -y / 0.6), jaw = Math.pow(k, 2.2);
-      x *= 1 - 0.3 * jaw; z *= 1 - 0.12 * jaw;
-      if (z > 0) z *= 1 + 0.06 * Math.sin(k * Math.PI); // fuller cheeks
-      y *= 1.1 + 0.08 * k;                                // face a little longer than the skull
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    if (y >= 0) { x *= 1.04; y *= 1.06; }                                   // taller cranium
+    else {
+      const k = Math.min(1, -y / 0.6), r = Math.sqrt(Math.max(1 - k * k, 1e-4));
+      const full = Math.min(1.6, Math.pow(1 - Math.pow(k, 2.7), 1 / 2.7) / r); // superellipse: cheeks stay wide
+      const back = ss(0, 0.3, -z / 0.6);                                       // 0 front .. 1 back of skull
+      x *= 1.04 * full * (1 - 0.2 * ss(0.45, 1, k));                           // soft taper only near the chin
+      z *= z > 0 ? 1 + 0.1 * Math.sin(k * Math.PI) : 1 - 0.3 * ss(0.3, 1, k); // pull the rear underside in
+      y *= 1.24 - 0.24 * back * k;                                             // face long at the front, short at the back
     }
     p.setXYZ(i, x, y, z);
   }
@@ -47,9 +51,9 @@ function irisTexture(col) {
   const g = c.getContext('2d');
   g.fillStyle = col; g.beginPath(); g.arc(128, 128, 126, 0, Math.PI * 2); g.fill();
   g.fillStyle = shade(col, 0.35); g.beginPath(); g.arc(128, 128, 126, Math.PI * 1.05, Math.PI * 1.95); g.fill(); // lid shadow on top
-  g.fillStyle = '#16100f'; g.beginPath(); g.arc(128, 132, 46, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#fff'; g.beginPath(); g.ellipse(92, 88, 22, 26, 0, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#2a1e22'; g.lineWidth = 10; g.beginPath(); g.arc(128, 128, 120, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = '#120c0a'; g.beginPath(); g.arc(128, 128, 62, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(88, 84, 15, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#1d1512'; g.lineWidth = 6; g.beginPath(); g.arc(128, 128, 122, 0, Math.PI * 2); g.stroke();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -59,12 +63,12 @@ function arrowTexture(S) {
   const W = 2048, H = 1024;
   const c = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const g = c.getContext('2d');
-  g.fillStyle = S.color;
+  g.fillStyle = '#6d97bd'; // the cartoon's muted steel blue
   const row = (theta) => (theta / Math.PI) * H;           // v from the top
   const halfU = (hw, theta) => (hw / (2 * Math.PI * Math.max(Math.sin(theta), 0.08))) * W;
-  const hw = 0.055 * S.width / 0.6;                       // shaft half width (radians on the sphere)
-  const tip = (88 - S.lift * 12) * Math.PI / 180, base = tip - (0.16 * S.headLength) / 0.6;
-  const headHalf = 0.2 * S.head / 0.6;
+  const hw = 0.08 * S.width / 0.6;                         // shaft half width (radians on the sphere)
+  const tip = (92 - S.lift * 12) * Math.PI / 180, base = tip - (0.22 * S.headLength) / 0.6; // tip between the brows
+  const headHalf = 0.33 * S.head / 0.6;
   const band = (u, t0, t1, w) => {                        // a strip along a meridian
     g.beginPath();
     for (let t = t0; t <= t1; t += 0.01) g.lineTo(u * W - halfU(w, t), row(t));
@@ -72,7 +76,7 @@ function arrowTexture(S) {
     g.closePath(); g.fill();
   };
   band(0.25, 0.0, base, hw);                              // front: crown to arrowhead
-  band(0.75, 0.0, (100 * S.tail * Math.PI) / 180, hw);    // back: crown down the back of the head
+  band(0.75, 0.0, 100 * Math.PI / 180, hw);    // back: crown down the back of the head
   g.beginPath();                                          // arrowhead
   g.moveTo(0.25 * W - halfU(headHalf, base), row(base));
   g.lineTo(0.25 * W + halfU(headHalf, base), row(base));
@@ -89,10 +93,11 @@ export class Face3D {
     this.renderer.setClearColor(0x000000, 0);
     this.scene = new THREE.Scene();
     this.camera = new THREE.OrthographicCamera(0, 1, 0, -1, -1e5, 1e5);
-    this.scene.add(new THREE.AmbientLight(0xffffff, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-0.4, 0.8, 1); this.scene.add(sun);
+    this.scene.add(new THREE.AmbientLight(0xffffff, 2.51));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.63); sun.position.set(-0.35, 0.9, 1.0); this.scene.add(sun);
     this.ramp = toonRamp();
     this.root = new THREE.Group(); this.scene.add(this.root);
+    this.body = new THREE.Group(); this.scene.add(this.body); // clothes: follow the head's place, not its tilt
     this.key = '';
     this.pose = null;
   }
@@ -102,16 +107,21 @@ export class Face3D {
     const key = [S.animeHair, S.hairColor, skinHex, eyeHex, S.arrow, S.color, S.width, S.head, S.headLength, S.lift, S.tail, S.animeLine].join('|');
     if (key === this.key) return;
     this.key = key;
-    this.root.clear();
-    const toon = (color) => new THREE.MeshToonMaterial({ color, gradientMap: this.ramp });
-    const ink = new THREE.MeshBasicMaterial({ color: 0x2a1e22, side: THREE.BackSide });
-    const outlined = (mesh, k = 1.03) => {
-      const o = new THREE.Mesh(mesh.geometry, ink);
-      o.scale.setScalar(k - 0.012 + 0.02 * (S.animeLine - 1)); // thin cartoon line
-      mesh.add(o); return mesh;
+    this.root.clear(); this.body.clear();
+    const toon = (color, side = THREE.FrontSide) => new THREE.MeshToonMaterial({ color, gradientMap: this.ramp, side });
+    // constant-width outline: the back faces pushed out along the normals
+    const inkMat = (wd) => {
+      const m = new THREE.MeshBasicMaterial({ color: 0x1d1512, side: THREE.BackSide });
+      m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${wd.toFixed(4)};`); };
+      return m;
     };
-    const skin = toon(skinHex), hair = toon(S.hairColor);
+    const outlined = (mesh, wd = 0.022) => { mesh.add(new THREE.Mesh(mesh.geometry, inkMat(wd * S.animeLine))); return mesh; };
+    // the cartoon's tan skin; the camera sample only nudges it
+    const skinCol = '#' + new THREE.Color(skinHex).lerp(new THREE.Color('#e3ab7c'), 0.7).getHexString();
+    const skin = toon(skinCol), hair = toon(S.hairColor), shadowSkin = toon('#c98a5c');
     this.skinMat = skin;
+    const dark = new THREE.MeshBasicMaterial({ color: 0x1d1512, side: THREE.DoubleSide });
+    const flatShadow = new THREE.MeshBasicMaterial({ color: 0xc98a5c });
 
     // head
     const headGeo = headGeometry();
@@ -119,51 +129,82 @@ export class Face3D {
     const at = (x, y, out = 0) => new THREE.Vector3(x, y, surf(probe, x, y) + out);
     const head = outlined(new THREE.Mesh(headGeo, skin));
     this.root.add(head);
-    if (S.animeHair === 'bald') { // the airbender look always carries the arrow
-      const decal = new THREE.Mesh(headGeo, new THREE.MeshToonMaterial({ map: arrowTexture(S), transparent: true, gradientMap: this.ramp, depthWrite: false }));
+    if (S.animeHair === 'bald') { // the airbender look always carries the arrow (flat colour, no shading)
+      const decal = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ map: arrowTexture(S), transparent: true, depthWrite: false }));
       decal.scale.setScalar(1.003); head.add(decal);
     }
-    const dark = new THREE.MeshBasicMaterial({ color: 0x2a1e22 });
-    // ears: big and round, sticking out at eye-to-nose height
+    // ears: big, cupped forward, brow to nose level, with an inner bowl and a "C" ridge
     for (const sx of [-1, 1]) {
-      const ear = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.19, 24, 18), skin), 1.06);
-      ear.scale.set(0.42, 1, 0.72); ear.position.set(sx * 0.66, -0.14, -0.05); ear.rotation.y = sx * 0.55; head.add(ear);
-      const inner = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 14), toon(shadeHex(skinHex, 0.8)));
-      inner.scale.set(0.18, 0.62, 0.42); inner.position.set(sx * 0.045, -0.01, 0.03); ear.add(inner);
+      const earG = new THREE.Group();
+      earG.position.set(sx * 0.69, -0.17, -0.06); earG.rotation.set(0, sx * 0.3, -sx * 0.12); head.add(earG);
+      const shell = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 18), skin), 0.035);
+      shell.scale.set(0.5, 1.15, 0.6); earG.add(shell);
+      const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 14), shadowSkin);
+      bowl.scale.set(0.34, 0.8, 0.62); bowl.position.set(sx * 0.01, -0.005, 0.004); earG.add(bowl);
     }
-    // nose: a small rounded bump
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 20, 14), skin);
-    nose.scale.set(1, 0.75, 0.9); nose.position.copy(at(0, -0.24, -0.012)); head.add(nose);
-    // eyes: flat cartoon eyes (white, big iris, thick upper lid); each in a group so it can blink
+    // nose: bump, hook line, shadow under it
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.055, 20, 14), skin);
+    nose.scale.set(0.9, 0.8, 1.1); nose.position.copy(at(0, -0.37, -0.01)); head.add(nose);
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.008, 6, 16, Math.PI * 0.75), dark);
+    hook.rotation.z = Math.PI * 1.15; hook.position.copy(at(0.014, -0.4, 0.03)); head.add(hook);
+    const nshadow = new THREE.Mesh(new THREE.CircleGeometry(1, 20), flatShadow);
+    nshadow.scale.set(0.05, 0.018, 1); nshadow.position.copy(at(0, -0.425, 0.006)); head.add(nshadow);
+    // eyes: wide almond whites, dark brown iris cut by a thick upper lid; each eye a group so it can blink
     this.eyes = [];
-    const irisMat = new THREE.MeshBasicMaterial({ map: irisTexture(eyeHex), transparent: true });
+    const irisMat = new THREE.MeshBasicMaterial({ map: irisTexture('#5a4034'), transparent: true });
     for (const sx of [-1, 1]) {
       const g = new THREE.Group();
-      const x = sx * 0.2, y = -0.08;
+      const x = sx * 0.21, y = -0.15;
       g.position.copy(at(x, y, -0.012)); g.rotation.y = sx * 0.32; head.add(g);
-      const white = new THREE.Mesh(new THREE.SphereGeometry(0.1, 32, 24), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-      white.scale.set(1.05, 1.25, 0.25); g.add(white);
-      const iris = new THREE.Mesh(new THREE.CircleGeometry(0.08, 32), irisMat);
-      iris.position.z = 0.027; g.add(iris);
-      const lid = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.016, 8, 32, Math.PI * 0.8), dark);
-      lid.rotation.z = Math.PI * 0.1; lid.scale.set(1.04, 1.2, 1); lid.position.z = 0.02; g.add(lid);
-      const low = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.006, 6, 24, Math.PI * 0.45), dark);
-      low.rotation.z = Math.PI * 1.275; low.scale.set(1.05, 1.23, 1); low.position.z = 0.02; g.add(low);
-      // brow: a thin dark arc
-      const brow = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.012, 6, 24, Math.PI * 0.55), dark);
-      brow.position.copy(at(x, 0.05, 0.004)); brow.rotation.set(0, sx * 0.3, Math.PI * 0.225 - sx * 0.08); brow.scale.set(1, 0.55, 1); head.add(brow);
+      const white = new THREE.Mesh(new THREE.SphereGeometry(0.1, 32, 24), new THREE.MeshBasicMaterial({ color: 0xf1ece0 }));
+      white.scale.set(1.25, 0.95, 0.2); g.add(white);
+      const iris = new THREE.Mesh(new THREE.CircleGeometry(0.066, 32), irisMat);
+      iris.position.set(-sx * 0.012, 0.012, 0.024); g.add(iris);
+      const lid = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.021, 8, 32, Math.PI * 0.92), dark);
+      lid.rotation.z = Math.PI * 0.04; lid.scale.set(1.27, 0.97, 1); lid.position.z = 0.026; g.add(lid);
+      const low = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.007, 6, 24, Math.PI * 0.6), dark);
+      low.rotation.z = Math.PI * 1.2; low.scale.set(1.25, 0.95, 1); low.position.z = 0.026; g.add(low);
+      // brow: thick tapered stroke, inner end dipping toward the arrow tip
+      const bs = new THREE.Shape();
+      bs.moveTo(0, -0.012); bs.quadraticCurveTo(0.11, 0.05, 0.25, 0.012);
+      bs.quadraticCurveTo(0.11, 0.092, 0, 0.03); bs.closePath();
+      const brow = new THREE.Mesh(new THREE.ShapeGeometry(bs, 12), dark);
+      brow.scale.x = sx; brow.position.copy(at(sx * 0.085, -0.055, 0.012)); brow.rotation.set(0, sx * 0.3, -sx * 0.06); head.add(brow);
       this.eyes.push({ g, iris, brow, sx, by: brow.position.y - 0.1 });
-    }
-    { // nose line: a small dark hook under the bump, as the cartoon draws it
-      const n = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.006, 6, 16, Math.PI * 0.7), dark);
-      n.rotation.z = Math.PI * 1.15; n.position.copy(at(0.012, -0.255, 0.02)); head.add(n);
     }
     // mouth (shape rebuilt every frame from the expression)
     this.mouth = new THREE.Group();
-    this.mouth.position.copy(at(0, -0.42, 0.004)); head.add(this.mouth);
+    this.mouth.position.copy(at(0, -0.54, 0.01)); head.add(this.mouth);
     this.mouthInner = new THREE.MeshBasicMaterial({ color: 0x6e1f2e });
-    this.mouthLine = new THREE.MeshBasicMaterial({ color: 0x2a1e22 });
+    this.mouthLine = new THREE.MeshBasicMaterial({ color: 0x1d1512 });
     this.tongue = new THREE.MeshBasicMaterial({ color: 0xe8737f });
+    this.flatShadow = flatShadow;
+    // clothes (monk style): neck, tall gold collar with a V and two flared points, gold mantle, orange robe.
+    // Body units = head units; origin = neck base, about one face-width under the head centre.
+    {
+      const gold = toon('#e2a93b'), goldIn = toon('#b47a26', THREE.BackSide), robe = toon('#c4532a');
+      const neck = outlined(new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.25, 0.55, 24), shadowSkin));
+      neck.position.set(0, 0.32, -0.05); this.body.add(neck);
+      const torso = outlined(new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), robe));
+      torso.scale.set(0.95, 0.72, 0.5); torso.position.set(0, -0.7, -0.08); this.body.add(torso);
+      for (const sx of [-1, 1]) { // robe folds from the V down and out
+        const fold = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.012, 6, 20, 0.7), new THREE.MeshBasicMaterial({ color: 0x9c3d1f }));
+        fold.position.set(sx * 0.62, -0.25, 0.42); fold.rotation.z = sx > 0 ? Math.PI * 0.75 : Math.PI * 0.05; this.body.add(fold);
+      }
+      const mantle = outlined(new THREE.Mesh(new THREE.SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.42), gold));
+      mantle.scale.set(1.05, 0.42, 0.6); mantle.position.set(0, -0.12, -0.06); this.body.add(mantle);
+      // collar: a tall band around the neck, open in a V at the front (theta 0 = front), flaring at the top
+      const gapA = 0.55, cg = new THREE.CylinderGeometry(0.36, 0.3, 0.5, 48, 1, true, gapA, Math.PI * 2 - 2 * gapA);
+      const collar = new THREE.Mesh(cg, gold); collar.position.set(0, 0.4, -0.05); this.body.add(collar);
+      collar.add(new THREE.Mesh(cg, goldIn));
+      const rimTop = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.016, 6, 48, Math.PI * 2 - 2 * gapA), dark);
+      rimTop.rotation.set(-Math.PI / 2, 0, Math.PI / 2 - gapA); rimTop.position.y = 0.25; rimTop.rotation.order = 'XYZ'; collar.add(rimTop);
+      for (const sx of [-1, 1]) { // ink down both edges of the V
+        const a = sx > 0 ? gapA : -gapA;
+        const e = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.52, 6), dark);
+        e.position.set(0.33 * Math.sin(a), 0, 0.33 * Math.cos(a)); e.rotation.z = -sx * 0.15; collar.add(e);
+      }
+    }
     // hair
     if (S.animeHair === 'spiky') {
       const cap = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.64, 40, 24, 0, Math.PI * 2, 0, Math.PI * 0.55), hair), 1.025);
@@ -226,11 +267,24 @@ export class Face3D {
       this.pose.center.lerp(center, 0.5);
       this.pose.size += 0.3 * (size - this.pose.size);
     }
+    this.applyPose();
+    this.expressions(blend);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  applyPose() {
     this.root.position.copy(this.pose.center);
     this.root.quaternion.copy(this.pose.q);
     this.root.scale.setScalar(this.pose.size);
+    // clothes: under the head, upright, turning a third as much as the head
+    const yaw = new THREE.Euler().setFromQuaternion(this.pose.q, 'YXZ').y;
+    this.body.position.set(this.pose.center.x, this.pose.center.y - 1.02 * this.pose.size, this.pose.center.z - 0.15 * this.pose.size);
+    this.body.rotation.set(0, yaw * 0.35, 0);
+    this.body.scale.setScalar(this.pose.size);
 
-    // expressions
+  }
+
+  expressions(blend) {
     const b = (n) => blend?.[n] ?? 0;
     for (const e of this.eyes) {
       // picture-left eye (sx -1) is the person's right eye when the picture is not mirrored
@@ -239,26 +293,40 @@ export class Face3D {
       e.g.scale.y = open;
       const gx = (b('eyeLookOutLeft') - b('eyeLookInLeft') + b('eyeLookInRight') - b('eyeLookOutRight')) / 2;
       const gy = (b('eyeLookUpLeft') + b('eyeLookUpRight') - b('eyeLookDownLeft') - b('eyeLookDownRight')) / 2;
-      e.iris.position.x = clamp(gx, -1, 1) * 0.03;
-      e.iris.position.y = clamp(gy, -1, 1) * 0.03 - 0.005;
+      e.iris.position.x = -e.sx * 0.012 + clamp(gx, -1, 1) * 0.03;
+      e.iris.position.y = 0.012 + clamp(gy, -1, 1) * 0.025;
       const browUp = b('browInnerUp') * 0.6 + (e.sx < 0 ? b('browOuterUpRight') : b('browOuterUpLeft')) * 0.4;
       const browDown = e.sx < 0 ? b('browDownRight') : b('browDownLeft');
       e.brow.position.y = e.by + 0.1 + browUp * 0.06 - browDown * 0.03;
     }
     this.mouthShape(b('jawOpen'), (b('mouthSmileLeft') + b('mouthSmileRight')) / 2, b('mouthPucker'), b('mouthFunnel'));
+  }
+
+  // Model studio: the character on its own at a set angle (no camera, no tracking).
+  studio(S, skinHex, eyeHex, W, H, yawDeg, pitchDeg, blend = {}) {
+    if (this.canvas.width !== W || this.canvas.height !== H) {
+      this.renderer.setSize(W, H, false);
+      this.camera.left = 0; this.camera.right = W; this.camera.top = 0; this.camera.bottom = -H;
+      this.camera.updateProjectionMatrix();
+    }
+    this.build(S, skinHex, eyeHex);
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitchDeg / 57.3, yawDeg / 57.3, 0, 'YXZ'));
+    this.pose = { q, center: new THREE.Vector3(W / 2, -H * 0.4, 0), size: H * 0.36 };
+    this.applyPose();
+    this.expressions(blend);
     this.renderer.render(this.scene, this.camera);
   }
 
   mouthShape(jaw, smile, pucker, funnel) {
     const old = this.mouth.children.slice(); this.mouth.clear();
     for (const o of old) o.geometry.dispose();
-    const w = clamp(0.1 + smile * 0.06 - pucker * 0.04, 0.035, 0.16);
-    const lift = smile * 0.03;
+    const w = clamp(0.17 + smile * 0.05 - pucker * 0.07, 0.05, 0.23);
+    const lift = 0.03 + smile * 0.035;
     const h = clamp(jaw * 0.2 + funnel * 0.05, 0, 0.18);
     if (h < 0.015) {
       const s = new THREE.Shape();
-      s.moveTo(-w, lift); s.quadraticCurveTo(0, -0.025 - lift * 0.5, w, lift);
-      s.quadraticCurveTo(0, -0.012 - lift * 0.5, -w, lift);
+      s.moveTo(-w, lift); s.quadraticCurveTo(0, -0.03 - lift * 0.5, w, lift);
+      s.quadraticCurveTo(0, -0.016 - lift * 0.5, -w, lift);
       this.mouth.add(new THREE.Mesh(new THREE.ShapeGeometry(s, 16), this.mouthLine));
       return;
     }

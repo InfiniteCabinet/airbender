@@ -291,7 +291,7 @@ function darken(h, k = 0.4) { return rgbHex(hexRgb(h).map((v) => v * (1 - k))); 
 function lighten(h, k = 0.4) { return rgbHex(hexRgb(h).map((v) => v + (255 - v) * k)); }
 function animeSkin(rgb) {
   const l = (Math.max(...rgb) + Math.min(...rgb)) / 510;
-  const hex = hslHex(28, 0.55, Math.max(0.7, Math.min(0.88, l + 0.2))); // light peach, like the cartoon
+  const hex = hslHex(27, 0.62, Math.max(0.64, Math.min(0.8, l + 0.15))); // warm tan, like the cartoon
   return hexRgb(hex);
 }
 // camera eye colour is dull and dark; push it to an anime-bright version of the same hue
